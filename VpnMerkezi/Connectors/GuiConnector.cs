@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -43,14 +43,29 @@ public sealed class GuiConnector : IVpnConnector
         };
         if (_kind == VpnKind.Custom && string.IsNullOrWhiteSpace(p.Target)) return Task.FromResult(VpnState.Unknown);
         bool up = nics.Any(n => match(n) && n.Up && n.HasIPv4);
+        // FortiClient müşteri satırları: tünel açıkken yalnızca bağlanılan müşteri yeşil olur
+        if (_kind == VpnKind.FortiClient && !string.IsNullOrWhiteSpace(p.Target))
+        {
+            // Bağlanma 90 sn içinde sürerken tünel henüz kalkmamış olabilir; o arada müşteri bilgisini silme
+            if (!up) { if (string.Equals(_activeForti, p.Target, StringComparison.OrdinalIgnoreCase) && DateTime.UtcNow - _activeSince > TimeSpan.FromSeconds(90)) _activeForti = null; }
+            else up = string.Equals(ActiveFortiTunnel, p.Target, StringComparison.OrdinalIgnoreCase);
+        }
         return Task.FromResult(up ? VpnState.Connected : VpnState.Disconnected);
     }
+
+    /// <summary>Son bağlanılan FortiClient müşterisi: Fortinet bağdaştırıcısı açıkken hangi satırın yeşil olacağını belirler.</summary>
+    public static string? ActiveFortiTunnel { get => _activeForti; set { _activeForti = value; _activeSince = DateTime.UtcNow; } }
+    static string? _activeForti;
+    static DateTime _activeSince;
 
     public async Task<string?> ConnectAsync(VpnProfile p, string? password, AppSettings s)
     {
         string exe = ResolveExe(p);
         if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
             throw new FileNotFoundException($"Program bulunamadı: {exe}");
+
+        if (_kind == VpnKind.FortiClient && !string.IsNullOrWhiteSpace(p.Target))
+            return await ConnectFortiTunnelAsync(p, exe, password);
 
         var launch = ClientLauncher.LaunchOrActivate(exe, p.Arguments, ClientLauncher.TitleHint(_kind));
         string opened = launch == LaunchResult.RunningInTray
@@ -76,8 +91,214 @@ public sealed class GuiConnector : IVpnConnector
         };
     }
 
+    async Task<string?> ConnectFortiTunnelAsync(VpnProfile p, string exe, string? password)
+    {
+        if (Net.Snapshot().Any(n => n.Description.Contains("Fortinet", StringComparison.OrdinalIgnoreCase) && n.Up && n.HasIPv4))
+        {
+            ClientLauncher.LaunchOrActivate(exe, p.Arguments, ClientLauncher.TitleHint(_kind));
+            throw new InvalidOperationException(
+                "FortiClient şu an başka bir bağlantıda. Önce FortiClient penceresinden Disconnect'e basın, sonra tekrar deneyin.");
+        }
+
+        var launch = ClientLauncher.LaunchOrActivate(exe, p.Arguments, ClientLauncher.TitleHint(_kind));
+        if (launch == LaunchResult.RunningInTray)
+        {
+            // FortiClient tepside çalışıyor ama penceresi kapalı. Pencereyi yalnızca tepsi simgesi açabiliyor
+            // (FortiClient.exe'yi yeniden başlatmak pencere açmıyor), bu yüzden kullanıcının yaptığını yap: simgeye çift tıkla.
+            if (!await Task.Run(() => FortiAutomation.OpenFromTray()))
+                return "FortiClient penceresi kapalı ve tepsi simgesi bulunamadı (gizli simgeler arasında olabilir). " +
+                       "Tepsideki FortiClient simgesine çift tıklayıp pencereyi açın, sonra tekrar Bağlan'a basın.";
+            launch = LaunchResult.Started;
+        }
+
+        // Pencere yeni açıldıysa hazır olmasını bekle
+        IntPtr h = IntPtr.Zero;
+        for (int i = 0; i < 40 && h == IntPtr.Zero; i++)
+        {
+            h = ClientLauncher.FindWindow(exe, ClientLauncher.TitleHint(_kind));
+            if (h != IntPtr.Zero) break;
+            // Yeni başlatılan FortiClient pencere açmadan tepsiye gider: 8 sn sonra tepsi simgesine çift tıkla
+            if (i == 16) await Task.Run(() => FortiAutomation.OpenFromTray());
+            await Task.Delay(500);
+        }
+        if (h == IntPtr.Zero) return "FortiClient penceresi bulunamadı; açıldığında müşteriyi elle seçin.";
+        if (launch == LaunchResult.Started) await Task.Delay(3000);
+
+        bool submit = !string.IsNullOrEmpty(password);
+        bool ok = await Task.Run(() => FortiAutomation.SelectAndConnect(h, p.Target, p.Username, password, submit));
+        if (!ok) return "FortiClient penceresi öne getirilemedi; müşteriyi elle seçin.";
+
+        ActiveFortiTunnel = p.Target;
+        return submit
+            ? $"FortiClient: {p.Target} seçildi, şifre girildi ve Connect'e basıldı. Ek doğrulama istenirse FortiClient penceresinden onaylayın."
+            : $"FortiClient: {p.Target} seçildi. Şifreyi yazıp Connect'e basın (şifreyi kaydetmek için ⋯ → Düzenle).";
+    }
+
     public Task DisconnectAsync(VpnProfile p) =>
         throw new NotSupportedException($"{p.KindLabel} bağlantısını kendi penceresinden kesin.");
+}
+
+/// <summary>FortiClient'ta tanımlı SSL-VPN bağlantıları (müşteriler): ad + sunucu, kayıt defterinden.</summary>
+public static class FortiTunnels
+{
+    const string Key = @"SOFTWARE\Fortinet\FortiClient\Sslvpn\Tunnels";
+
+    public static List<(string Name, string Server)> List()
+    {
+        var list = new List<(string, string)>();
+        try
+        {
+            using var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(Key);
+            if (root == null) return list;
+            foreach (var name in root.GetSubKeyNames())
+            {
+                using var k = root.OpenSubKey(name);
+                list.Add((name, k?.GetValue("Server") as string ?? ""));
+            }
+        }
+        catch { }
+        return list.OrderBy(t => t.Item1, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    public static string ServerOf(string name) =>
+        List().FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)).Server ?? "";
+}
+
+/// <summary>
+/// FortiClient VPN ekranını klavye/fare ile yönetir. FortiClient'ın arayüzü bir web görünümü olduğu için
+/// alanları adlarıyla bulunamıyor; pencereye göre oranlarla tıklanır, metinler Unicode tuş vuruşlarıyla yazılır.
+/// Ana ekranın yerleşimi sabit ve ortalı (VPN Name kutusu ≈ %49 / %58, Connect ≈ %49 / %76).
+/// </summary>
+public static class FortiAutomation
+{
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public InputUnion u; }
+    [StructLayout(LayoutKind.Explicit)] struct InputUnion { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+    [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public uint data, flags, time; public IntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
+
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, INPUT[] inputs, int size);
+
+    const uint INPUT_MOUSE = 0, INPUT_KEYBOARD = 1;
+    const uint MOUSEEVENTF_LEFTDOWN = 2, MOUSEEVENTF_LEFTUP = 4;
+    const uint KEYEVENTF_KEYUP = 2, KEYEVENTF_UNICODE = 4;
+    const ushort VK_RETURN = 0x0D, VK_TAB = 0x09, VK_ESCAPE = 0x1B, VK_CONTROL = 0x11, VK_A = 0x41, VK_BACK = 0x08;
+
+    const double X = 0.487, YName = 0.579, YUser = 0.623, YPassword = 0.671, YConnect = 0.758;
+
+    /// <summary>
+    /// Müşteriyi seçer; şifre verildiyse yazar ve (submit ise) Connect'e basar.
+    /// Kullanıcı adını FortiClient her bağlantı için kendisi doldurur; yalnızca boşsa yazılır.
+    /// </summary>
+    public static bool SelectAndConnect(IntPtr hwnd, string tunnel, string? user, string? password, bool submit)
+    {
+        if (!Focus(hwnd)) return false;
+
+        // 1) VPN Name listesini aç, adı yaz, Enter ile seç
+        Click(hwnd, X, YName);
+        Thread.Sleep(500);
+        TypeText(tunnel);
+        Thread.Sleep(150);
+        Key(VK_RETURN);
+        Thread.Sleep(700); // FortiClient seçilen bağlantının kullanıcı adını yüklesin
+
+        // 2) Alanlara Tab ile değil DOĞRUDAN tıklayarak geç: seçimden sonra odağın nerede kaldığı belirsiz,
+        //    Tab bir alan kayınca şifre kullanıcı adı kutusuna yazılıyordu.
+        //    Kullanıcı adı: profilde varsa yazılır, yoksa FortiClient'ın o bağlantı için kaydettiği kalır.
+        if (!string.IsNullOrEmpty(user))
+        {
+            Click(hwnd, X, YUser);
+            Thread.Sleep(150);
+            Chord(VK_CONTROL, VK_A); Key(VK_BACK);
+            TypeText(user);
+        }
+        Click(hwnd, X, YPassword);
+        Thread.Sleep(150);
+        if (string.IsNullOrEmpty(password)) return true; // şifre yok: imleç şifre alanında bırakılır
+
+        Chord(VK_CONTROL, VK_A); Key(VK_BACK);
+        TypeText(password);
+        if (!submit) return true;
+
+        Thread.Sleep(200);
+        Click(hwnd, X, YConnect);
+        return true;
+    }
+
+    /// <summary>Görev çubuğu tepsisindeki FortiClient simgesine çift tıklar (kapalı pencereyi açmanın tek yolu).</summary>
+    public static bool OpenFromTray()
+    {
+        try
+        {
+            var taskbar = AutomationElement.RootElement.FindFirst(TreeScope.Children,
+                new PropertyCondition(AutomationElement.ClassNameProperty, "Shell_TrayWnd"));
+            var icon = taskbar?.FindAll(TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, "NotifyItemIcon"))
+                .Cast<AutomationElement>()
+                .FirstOrDefault(e => e.Current.Name.StartsWith("FortiClient", StringComparison.OrdinalIgnoreCase));
+            if (icon == null) return false;
+
+            var r = icon.Current.BoundingRectangle;
+            if (r.IsEmpty || r.Width <= 0) return false;
+            SetCursorPos((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
+            Thread.Sleep(80);
+            for (int i = 0; i < 2; i++)
+            {
+                Send(new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT { flags = MOUSEEVENTF_LEFTDOWN } } },
+                     new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT { flags = MOUSEEVENTF_LEFTUP } } });
+                Thread.Sleep(70);
+            }
+            return true;
+        }
+        catch { return false; }
+    }
+
+    static bool Focus(IntPtr h)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            SetForegroundWindow(h);
+            Thread.Sleep(150);
+            if (GetForegroundWindow() == h) return true;
+        }
+        return false;
+    }
+
+    static void Click(IntPtr h, double fx, double fy)
+    {
+        GetWindowRect(h, out var r);
+        SetCursorPos(r.L + (int)((r.R - r.L) * fx), r.T + (int)((r.B - r.T) * fy));
+        Thread.Sleep(60);
+        Send(new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT { flags = MOUSEEVENTF_LEFTDOWN } } },
+             new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT { flags = MOUSEEVENTF_LEFTUP } } });
+    }
+
+    static void Key(ushort vk) =>
+        Send(new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { vk = vk } } },
+             new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { vk = vk, flags = KEYEVENTF_KEYUP } } });
+
+    static void Chord(ushort mod, ushort vk) =>
+        Send(new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { vk = mod } } },
+             new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { vk = vk } } },
+             new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { vk = vk, flags = KEYEVENTF_KEYUP } } },
+             new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { vk = mod, flags = KEYEVENTF_KEYUP } } });
+
+    /// <summary>Klavye düzeninden bağımsız: her karakter Unicode olarak gönderilir (Türkçe harfler dahil).</summary>
+    static void TypeText(string s)
+    {
+        foreach (char c in s)
+        {
+            Send(new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { scan = c, flags = KEYEVENTF_UNICODE } } },
+                 new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { scan = c, flags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } } });
+            Thread.Sleep(15);
+        }
+    }
+
+    static void Send(params INPUT[] inputs) => SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
 }
 
 public enum LaunchResult { Started, Activated, RunningInTray }
@@ -121,6 +342,14 @@ public static class ClientLauncher
         ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW);
         SetForegroundWindow(h);
         return LaunchResult.Activated;
+    }
+
+    /// <summary>Çalışan istemcinin görünür ana penceresi (yoksa IntPtr.Zero).</summary>
+    public static IntPtr FindWindow(string exe, string? hint)
+    {
+        var pids = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe))
+            .Select(p => { uint id = (uint)p.Id; p.Dispose(); return id; }).ToHashSet();
+        return pids.Count == 0 ? IntPtr.Zero : FindMainWindow(pids, hint);
     }
 
     static IntPtr FindMainWindow(HashSet<uint> pids, string? hint)

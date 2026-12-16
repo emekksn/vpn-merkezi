@@ -230,7 +230,12 @@ public static class Discovery
             if (!Exists(VpnKind.WindowsBuiltIn, e))
                 found.Add(new VpnProfile { Kind = VpnKind.WindowsBuiltIn, Target = e, Name = e });
 
-        if (File.Exists(KnownPaths.FortiExe) && !KindExists(VpnKind.FortiClient))
+        // FortiClient: her tanımlı bağlantı (müşteri) ayrı satır; hiç yoksa tek genel satır
+        var forti = File.Exists(KnownPaths.FortiExe) ? FortiTunnels.List() : new();
+        foreach (var t in forti)
+            if (!Exists(VpnKind.FortiClient, t.Name))
+                found.Add(new VpnProfile { Kind = VpnKind.FortiClient, Target = t.Name, Name = "Forti · " + t.Name });
+        if (File.Exists(KnownPaths.FortiExe) && forti.Count == 0 && !KindExists(VpnKind.FortiClient))
             found.Add(new VpnProfile { Kind = VpnKind.FortiClient, Name = "FortiClient VPN" });
 
         if (File.Exists(KnownPaths.GlobalProtectExe) && !KindExists(VpnKind.GlobalProtect))

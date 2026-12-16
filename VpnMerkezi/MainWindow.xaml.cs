@@ -203,6 +203,11 @@ public partial class MainWindow : Window
                 "Tünel adlarını okumak için bir kez yönetici izni istenecek. Tünellerinizin içeriğine dokunulmaz.\n\nDevam edilsin mi?",
                 "WireGuard tünelleri", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
         foreach (var p in found) _m.Profiles.Add(p);
+        // Müşteri müşteri FortiClient satırları geldiyse, bilgi girilmemiş eski genel "FortiClient VPN" satırı gereksiz
+        if (_m.Profiles.Any(p => p.Kind == VpnKind.FortiClient && p.Target.Length > 0))
+            foreach (var g in _m.Profiles.Where(p => p.Kind == VpnKind.FortiClient && p.Target.Length == 0 &&
+                                                     p.Username.Length == 0 && !p.IsBusy).ToList())
+                _m.Profiles.Remove(g);
         if (found.Count > 0) _m.Save();
         await _m.RefreshAsync();
         SetStatus(found.Count == 0
