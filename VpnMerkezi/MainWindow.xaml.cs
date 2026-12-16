@@ -197,7 +197,11 @@ public partial class MainWindow : Window
     async void Discover_Click(object sender, RoutedEventArgs e)
     {
         SetStatus("Bilgisayardaki VPN programları aranıyor…");
-        var found = await Discovery.FindNewAsync(_m.Profiles.ToList());
+        var found = await Discovery.FindNewAsync(_m.Profiles.ToList(), () =>
+            MessageBox.Show(this,
+                "WireGuard kurulu, ancak tünellerinizin listesini yalnızca yönetici görebiliyor.\n\n" +
+                "Tünel adlarını okumak için bir kez yönetici izni istenecek. Tünellerinizin içeriğine dokunulmaz.\n\nDevam edilsin mi?",
+                "WireGuard tünelleri", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
         foreach (var p in found) _m.Profiles.Add(p);
         if (found.Count > 0) _m.Save();
         await _m.RefreshAsync();

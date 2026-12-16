@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -201,7 +201,8 @@ public sealed class VpnManager
 public static class Discovery
 {
     /// <summary>Sistemde bulunan ama listede olmayan VPN'leri döndürür.</summary>
-    public static async Task<List<VpnProfile>> FindNewAsync(IReadOnlyCollection<VpnProfile> existing)
+    /// <param name="askElevate">WireGuard tünelleri yalnızca yönetici izniyle okunabiliyorsa kullanıcıya sorar.</param>
+    public static async Task<List<VpnProfile>> FindNewAsync(IReadOnlyCollection<VpnProfile> existing, Func<bool>? askElevate = null)
     {
         var found = new List<VpnProfile>();
 
@@ -213,7 +214,11 @@ public static class Discovery
             if (!Exists(VpnKind.Sophos, c))
                 found.Add(new VpnProfile { Kind = VpnKind.Sophos, Target = c, Name = "Sophos · " + c });
 
-        foreach (var t in WireGuardTunnels())
+        var tunnels = WireGuardTunnels(out bool dirReadable);
+        if (!dirReadable && File.Exists(KnownPaths.WireGuardExe) && !KindExists(VpnKind.WireGuard) && askElevate?.Invoke() == true)
+            tunnels.AddRange(await ListWireGuardTunnelsElevatedAsync());
+
+        foreach (var t in tunnels.Distinct(StringComparer.OrdinalIgnoreCase))
             if (!Exists(VpnKind.WireGuard, t))
                 found.Add(new VpnProfile { Kind = VpnKind.WireGuard, Target = t, Name = "WireGuard · " + t });
 
@@ -235,9 +240,12 @@ public static class Discovery
     }
 
     /// <summary>Etkin WireGuard tünelleri + (yönetici olarak çalışıyorsa) WireGuard'a eklenmiş tüm tüneller.</summary>
-    public static List<string> WireGuardTunnels()
+    public static List<string> WireGuardTunnels() => WireGuardTunnels(out _);
+
+    public static List<string> WireGuardTunnels(out bool dirReadable)
     {
         var names = new List<string>();
+        dirReadable = false;
         try
         {
             names.AddRange(Net.Snapshot()
@@ -247,11 +255,33 @@ public static class Discovery
         catch { }
         try
         {
-            if (Directory.Exists(KnownPaths.WireGuardConfigDir))
-                names.AddRange(Directory.GetFiles(KnownPaths.WireGuardConfigDir, "*.conf.dpapi")
-                    .Select(f => Path.GetFileName(f)[..^".conf.dpapi".Length]));
+            // Not: yönetici olmayan kullanıcıya bu klasör "yok" görünür (Directory.Exists = false),
+            // bu yüzden yalnızca gerçekten listelenebildiğinde "okundu" sayılır.
+            names.AddRange(Directory.GetFiles(KnownPaths.WireGuardConfigDir, "*.conf.dpapi")
+                .Select(f => Path.GetFileName(f)[..^".conf.dpapi".Length]));
+            dirReadable = true;
         }
         catch { /* yönetici değilse klasör okunamaz */ }
         return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>
+    /// WireGuard tünel klasörü yalnızca yöneticiye açık. Tek seferlik yönetici izniyle yalnızca
+    /// dosya adlarını (tünel adlarını) geçici bir dosyaya yazdırıp okur; tünel içeriğine dokunmaz.
+    /// </summary>
+    static async Task<List<string>> ListWireGuardTunnelsElevatedAsync()
+    {
+        string outFile = Path.Combine(Path.GetTempPath(), $"vpnmerkezi-wg-{Guid.NewGuid():N}.txt");
+        try
+        {
+            string script = $"Get-ChildItem -LiteralPath '{KnownPaths.WireGuardConfigDir}' -Filter *.conf.dpapi | " +
+                            $"ForEach-Object {{ $_.Name -replace '\\.conf\\.dpapi$','' }} | Set-Content -LiteralPath '{outFile}' -Encoding UTF8";
+            int code = await ProcessRunner.RunElevatedAsync("powershell.exe",
+                new[] { "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script });
+            if (code != 0 || !File.Exists(outFile)) return new();
+            return File.ReadAllLines(outFile).Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        }
+        catch (OperationCanceledException) { return new(); } // kullanıcı izin vermedi
+        finally { try { File.Delete(outFile); } catch { } }
     }
 }
