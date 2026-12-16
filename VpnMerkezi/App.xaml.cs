@@ -73,7 +73,9 @@ public partial class App : Application
         {
             _window.ShowUpdateBanner(Updates.PendingVersion ?? "", Updates.PendingNotes);
             _tray.Notify("Yeni sürüm hazır",
-                $"VPN Merkezi {Updates.PendingVersion} indirildi. Kurmak için pencereden 'Yeniden başlat'a basın.");
+                $"VPN Merkezi {Updates.PendingVersion} indirildi. Neler yeni olduğunu görmek için pencereyi açın.");
+            // Güncelleme notlarını açılır pencerede göster (denetim bittikten sonra)
+            Dispatcher.BeginInvoke(() => _window.ShowUpdateNotes());
         };
         _ = Updates.CheckAsync();
         _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(4) };

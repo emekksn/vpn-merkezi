@@ -300,7 +300,7 @@
         <Border Grid.Row="1" x:Name="UpdateBanner" Visibility="Collapsed" CornerRadius="10" Padding="14,10"
                 Margin="0,0,0,12" Background="#1A16A34A" BorderBrush="#5516A34A" BorderThickness="1">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Yeniden başlat" Click="RestartUpdate_Click"
+                <Button DockPanel.Dock="Right" Content="Neler yeni?" Click="RestartUpdate_Click"
                         Background="#16A34A" Foreground="White" BorderBrush="#15803D" Height="32" Padding="14,0"/>
                 <TextBlock DockPanel.Dock="Left" Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="18"
                            Foreground="#16A34A" VerticalAlignment="Center" Margin="0,0,12,0"/>

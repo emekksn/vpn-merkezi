@@ -197,13 +197,18 @@ public partial class MainWindow : Window
         UpdateBanner.Visibility = Visibility.Visible;
     }
 
-    void RestartUpdate_Click(object sender, RoutedEventArgs e)
+    void RestartUpdate_Click(object sender, RoutedEventArgs e) => ShowUpdateNotes();
+
+    /// <summary>Güncelleme notlarını açılır pencerede gösterir; "Yeniden başlat ve kur" seçilirse kurar.</summary>
+    public void ShowUpdateNotes()
     {
-        if (_m.Profiles.Any(p => p.State == VpnState.Connected) &&
-            MessageBox.Show(this, "Uygulama birkaç saniyeliğine kapanıp açılacak. VPN bağlantılarınız bundan etkilenmez.\n\nŞimdi güncellensin mi?",
-                "Güncelleme", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-            return;
-        ((App)Application.Current).RestartToUpdate();
+        var app = (App)Application.Current;
+        if (app.Updates.PendingVersion == null) return;
+        if (OwnedWindows.OfType<UpdateNotesWindow>().Any()) return; // zaten açık
+        var w = new UpdateNotesWindow(app.Updates.PendingVersion, app.Updates.PendingNotes);
+        if (IsVisible) w.Owner = this; else w.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        w.ShowDialog();
+        if (w.InstallNow) app.RestartToUpdate();
     }
 
     void UpdateSummary()
@@ -322,7 +327,7 @@ public partial class MainWindow : Window
     async void CheckUpdate_Click(object sender, RoutedEventArgs e)
     {
         var app = (App)Application.Current;
-        if (app.Updates.PendingVersion != null) { ShowUpdateBanner(app.Updates.PendingVersion, app.Updates.PendingNotes); return; }
+        if (app.Updates.PendingVersion != null) { ShowUpdateBanner(app.Updates.PendingVersion, app.Updates.PendingNotes); ShowUpdateNotes(); return; }
         SetStatus("Güncellemeler denetleniyor…");
         string msg = await app.Updates.CheckAsync();
         // Güncel ise alt satırdaki "Güncel" yeterli; diğer durumlarda açıklamayı göster
