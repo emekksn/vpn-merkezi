@@ -22,7 +22,7 @@ public sealed class GuiConnector : IVpnConnector
     readonly VpnKind _kind;
     public GuiConnector(VpnKind kind) => _kind = kind;
 
-    public bool CanDisconnect => false;
+    public bool CanDisconnect => _kind == VpnKind.FortiClient;
 
     string ResolveExe(VpnProfile p) => _kind switch
     {
@@ -100,32 +100,15 @@ public sealed class GuiConnector : IVpnConnector
                 "FortiClient şu an başka bir bağlantıda. Önce FortiClient penceresinden Disconnect'e basın, sonra tekrar deneyin.");
         }
 
-        var launch = ClientLauncher.LaunchOrActivate(exe, p.Arguments, ClientLauncher.TitleHint(_kind));
-        if (launch == LaunchResult.RunningInTray)
-        {
-            // FortiClient tepside çalışıyor ama penceresi kapalı. Pencereyi yalnızca tepsi simgesi açabiliyor
-            // (FortiClient.exe'yi yeniden başlatmak pencere açmıyor), bu yüzden kullanıcının yaptığını yap: simgeye çift tıkla.
-            if (!await Task.Run(() => FortiAutomation.OpenFromTray()))
-                return "FortiClient penceresi kapalı ve tepsi simgesi bulunamadı (gizli simgeler arasında olabilir). " +
-                       "Tepsideki FortiClient simgesine çift tıklayıp pencereyi açın, sonra tekrar Bağlan'a basın.";
-            launch = LaunchResult.Started;
-        }
-
-        // Pencere yeni açıldıysa hazır olmasını bekle
-        IntPtr h = IntPtr.Zero;
-        for (int i = 0; i < 40 && h == IntPtr.Zero; i++)
-        {
-            h = ClientLauncher.FindWindow(exe, ClientLauncher.TitleHint(_kind));
-            if (h != IntPtr.Zero) break;
-            // Yeni başlatılan FortiClient pencere açmadan tepsiye gider: 8 sn sonra tepsi simgesine çift tıkla
-            if (i == 16) await Task.Run(() => FortiAutomation.OpenFromTray());
-            await Task.Delay(500);
-        }
-        if (h == IntPtr.Zero) return "FortiClient penceresi bulunamadı; açıldığında müşteriyi elle seçin.";
-        if (launch == LaunchResult.Started) await Task.Delay(3000);
+        var (h, fresh) = await OpenFortiWindowAsync(exe);
+        if (h == IntPtr.Zero)
+            return "FortiClient penceresi açılamadı. Tepsideki FortiClient simgesine çift tıklayıp pencereyi açın, sonra tekrar Bağlan'a basın.";
+        // Yeni açılan pencerede web arayüzü pencereden sonra yükleniyor; erken yazılanlar kayboluyor
+        if (fresh && !await Task.Run(() => FortiAutomation.WaitUntilReady(h, TimeSpan.FromSeconds(40))))
+            return "FortiClient penceresi açıldı ama ekranı yüklenmedi; müşteriyi elle seçip bağlanın.";
 
         bool submit = !string.IsNullOrEmpty(password);
-        bool ok = await Task.Run(() => FortiAutomation.SelectAndConnect(h, p.Target, p.Username, password, submit));
+        bool ok = await Task.Run(() => FortiAutomation.SelectAndConnect(h, p.Target, p.Username, password, submit, fresh));
         if (!ok) return "FortiClient penceresi öne getirilemedi; müşteriyi elle seçin.";
 
         ActiveFortiTunnel = p.Target;
@@ -134,8 +117,65 @@ public sealed class GuiConnector : IVpnConnector
             : $"FortiClient: {p.Target} seçildi. Şifreyi yazıp Connect'e basın (şifreyi kaydetmek için ⋯ → Düzenle).";
     }
 
-    public Task DisconnectAsync(VpnProfile p) =>
-        throw new NotSupportedException($"{p.KindLabel} bağlantısını kendi penceresinden kesin.");
+    /// <summary>
+    /// FortiClient penceresini bulur ya da açar. Pencere yalnızca tepsi simgesinden açılabiliyor:
+    /// FortiClient.exe'yi doğrudan başlatmak pencere açmıyor (penceresiz kopya kalıyor).
+    /// FortiClient hiç çalışmıyorsa önce tepsi programı (FortiTray.exe) başlatılır.
+    /// </summary>
+    static async Task<(IntPtr Hwnd, bool Fresh)> OpenFortiWindowAsync(string exe)
+    {
+        string hint = ClientLauncher.TitleHint(VpnKind.FortiClient)!;
+        IntPtr h = ClientLauncher.FindVisibleWindow(exe, hint);
+        if (h != IntPtr.Zero)
+        {
+            ClientLauncher.LaunchOrActivate(exe, null, hint); // simge durumundaysa geri getirir
+            return (h, false);
+        }
+
+        // Tepsi simgesi varsa (FortiClient çalışıyor, penceresi kapalı) ona çift tıkla.
+        // Yoksa FortiClient'ı Başlat menüsündeki kısayolun yaptığı gibi aç: FortiClient kendi servisiyle
+        // doğru tepsi programını başlatır ve penceresini açar. (Tepsi programını elle başlatmak yanlış kopya açıyor.)
+        bool trayClicked = await Task.Run(FortiAutomation.OpenFromTray);
+        if (!trayClicked)
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" })?.Dispose();
+
+        // Soğuk açılış 20 sn'yi bulabiliyor; pencere gelmezse belirli aralıklarla tepsi simgesine çift tıkla
+        for (int i = 1; i <= 180; i++) // en çok 90 sn: FortiClient servisleri yeni kalkıyorsa açılış uzun sürüyor
+        {
+            await Task.Delay(500);
+            h = ClientLauncher.FindVisibleWindow(exe, hint);
+            if (h != IntPtr.Zero) return (h, true);
+            if (i % 24 == 0) await Task.Run(FortiAutomation.OpenFromTray);
+        }
+        return (IntPtr.Zero, false);
+    }
+
+    public async Task DisconnectAsync(VpnProfile p)
+    {
+        if (_kind != VpnKind.FortiClient)
+            throw new NotSupportedException($"{p.KindLabel} bağlantısını kendi penceresinden kesin.");
+
+        string exe = ResolveExe(p);
+        var (h, fresh) = await OpenFortiWindowAsync(exe);
+        if (h == IntPtr.Zero)
+            throw new InvalidOperationException("FortiClient penceresi açılamadı. Tepsideki simgesinden açıp Disconnect'e basın.");
+        if (fresh) await Task.Delay(3000);
+
+        if (!await Task.Run(() => FortiAutomation.ClickDisconnect(h)))
+            throw new InvalidOperationException("FortiClient penceresi öne getirilemedi; oradan Disconnect'e basın.");
+
+        // Tünelin kapanmasını bekle
+        for (int i = 0; i < 20; i++)
+        {
+            await Task.Delay(500);
+            if (!Net.Snapshot().Any(n => n.Description.Contains("Fortinet", StringComparison.OrdinalIgnoreCase) && n.Up && n.HasIPv4))
+            {
+                _activeForti = null;
+                return;
+            }
+        }
+        throw new InvalidOperationException("FortiClient'ta Disconnect'e basıldı ama bağlantı hâlâ açık görünüyor; FortiClient penceresinden kontrol edin.");
+    }
 }
 
 /// <summary>FortiClient'ta tanımlı SSL-VPN bağlantıları (müşteriler): ad + sunucu, kayıt defterinden.</summary>
@@ -189,22 +229,27 @@ public static class FortiAutomation
     const ushort VK_RETURN = 0x0D, VK_TAB = 0x09, VK_ESCAPE = 0x1B, VK_CONTROL = 0x11, VK_A = 0x41, VK_BACK = 0x08;
 
     const double X = 0.487, YName = 0.579, YUser = 0.623, YPassword = 0.671, YConnect = 0.758;
+    // Bağlıyken görünen ekrandaki Disconnect düğmesi
+    const double XDisconnect = 0.487, YDisconnect = 0.80;
 
     /// <summary>
     /// Müşteriyi seçer; şifre verildiyse yazar ve (submit ise) Connect'e basar.
     /// Kullanıcı adını FortiClient her bağlantı için kendisi doldurur; yalnızca boşsa yazılır.
     /// </summary>
-    public static bool SelectAndConnect(IntPtr hwnd, string tunnel, string? user, string? password, bool submit)
+    public static bool SelectAndConnect(IntPtr hwnd, string tunnel, string? user, string? password, bool submit, bool fresh = false)
     {
         if (!Focus(hwnd)) return false;
+        // Yeni açılan pencere ilk tıklamada yalnızca odaklanabiliyor: boş bir yere bir kez tıkla
+        if (fresh) { Click(hwnd, 0.5, 0.45); Thread.Sleep(600); }
 
         // 1) VPN Name listesini aç, adı yaz, Enter ile seç
         Click(hwnd, X, YName);
-        Thread.Sleep(500);
+        Thread.Sleep(fresh ? 900 : 500);
+        if (!Mine(hwnd)) return false;
         TypeText(tunnel);
-        Thread.Sleep(150);
+        Thread.Sleep(250);
         Key(VK_RETURN);
-        Thread.Sleep(700); // FortiClient seçilen bağlantının kullanıcı adını yüklesin
+        Thread.Sleep(fresh ? 1800 : 1000); // FortiClient seçilen bağlantının kullanıcı adını yüklesin
 
         // 2) Alanlara Tab ile değil DOĞRUDAN tıklayarak geç: seçimden sonra odağın nerede kaldığı belirsiz,
         //    Tab bir alan kayınca şifre kullanıcı adı kutusuna yazılıyordu.
@@ -213,33 +258,119 @@ public static class FortiAutomation
         {
             Click(hwnd, X, YUser);
             Thread.Sleep(150);
+            if (!Mine(hwnd)) return false;
             Chord(VK_CONTROL, VK_A); Key(VK_BACK);
             TypeText(user);
         }
         Click(hwnd, X, YPassword);
-        Thread.Sleep(150);
+        Thread.Sleep(350);
         if (string.IsNullOrEmpty(password)) return true; // şifre yok: imleç şifre alanında bırakılır
 
-        Chord(VK_CONTROL, VK_A); Key(VK_BACK);
-        TypeText(password);
-        if (!submit) return true;
+        // Yeni açılan FortiClient müşteri seçildikten sonra formu yeniden yüklüyor ve o arada yazılan şifre siliniyor.
+        // Şifrenin kutuda gerçekten göründüğünü (noktalar) ekrandan doğrula; görünmüyorsa bekleyip yeniden yaz.
+        bool filled = false;
+        for (int attempt = 0; attempt < 4 && !filled; attempt++)
+        {
+            if (attempt > 0) { Thread.Sleep(1500); Focus(hwnd); Click(hwnd, X, YPassword); Thread.Sleep(350); }
+            if (!Mine(hwnd)) return false; // şifre ASLA başka bir pencereye yazılmasın
+            Chord(VK_CONTROL, VK_A); Key(VK_BACK);
+            TypeText(password);
+            Thread.Sleep(500);
+            filled = PasswordShown(hwnd);
+        }
+        if (!submit || !filled) return true; // şifre kutuya girmediyse Connect'e basma (boş şifreyle denemesin)
 
-        Thread.Sleep(200);
-        Click(hwnd, X, YConnect);
+        // Connect düğmesinin yeri değişebiliyor (yanında Cancel çıkınca sağa kayıyor): şifre kutusunda Enter, Connect ile aynı işi görür
+        Thread.Sleep(400);
+        if (!Mine(hwnd)) return false;
+        Key(VK_RETURN);
         return true;
     }
 
-    /// <summary>Görev çubuğu tepsisindeki FortiClient simgesine çift tıklar (kapalı pencereyi açmanın tek yolu).</summary>
+    /// <summary>Klavye girdisi yalnızca FortiClient penceresi öndeyken gönderilir; değilse bir kez öne getirmeyi dener.</summary>
+    static bool Mine(IntPtr hwnd) => GetForegroundWindow() == hwnd || Focus(hwnd);
+
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
+
+    /// <summary>
+    /// Yeni açılan pencerede web arayüzünün çizilmesini bekler: ekrandaki küre resmi mavi görünene kadar
+    /// (pencere görünür olduktan sonra 20 sn'yi bulabiliyor). Hazırsa true.
+    /// </summary>
+    public static bool WaitUntilReady(IntPtr hwnd, TimeSpan timeout)
+    {
+        var until = DateTime.UtcNow + timeout;
+        int ready = 0;
+        while (DateTime.UtcNow < until)
+        {
+            Focus(hwnd);
+            ready = IsBlue(hwnd, 0.535, 0.40) && IsBlue(hwnd, 0.5, 0.11) ? ready + 1 : 0;
+            if (ready >= 3) { Thread.Sleep(1500); return true; } // art arda hazır görünsün, sonra liste de yüklensin
+            Thread.Sleep(500);
+        }
+        return false;
+    }
+
+    /// <summary>Şifre kutusunun sol yanında koyu noktalar (•) var mı: yazılan şifre kutuya girmiş mi.</summary>
+    static bool PasswordShown(IntPtr hwnd)
+    {
+        GetWindowRect(hwnd, out var r);
+        int w = r.R - r.L, hgt = r.B - r.T;
+        int y0 = r.T + (int)(hgt * 0.662), y1 = r.T + (int)(hgt * 0.680);
+        int x0 = r.L + (int)(w * 0.405), x1 = r.L + (int)(w * 0.47); // imlecin durduğu en sol kısım hariç
+        IntPtr dc = GetDC(IntPtr.Zero);
+        try
+        {
+            int dark = 0;
+            for (int y = y0; y <= y1; y += 2)
+                for (int x = x0; x <= x1; x += 2)
+                {
+                    uint c = GetPixel(dc, x, y);
+                    if ((c & 0xFF) < 110 && ((c >> 8) & 0xFF) < 110 && ((c >> 16) & 0xFF) < 110) dark++;
+                }
+            return dark >= 6;
+        }
+        finally { ReleaseDC(IntPtr.Zero, dc); }
+    }
+
+    static bool IsBlue(IntPtr hwnd, double fx, double fy)
+    {
+        GetWindowRect(hwnd, out var r);
+        IntPtr dc = GetDC(IntPtr.Zero);
+        try
+        {
+            uint c = GetPixel(dc, r.L + (int)((r.R - r.L) * fx), r.T + (int)((r.B - r.T) * fy));
+            int red = (int)(c & 0xFF), green = (int)((c >> 8) & 0xFF), blue = (int)((c >> 16) & 0xFF);
+            return blue > 140 && blue > red + 60 && blue > green + 20;
+        }
+        finally { ReleaseDC(IntPtr.Zero, dc); }
+    }
+
+    /// <summary>Bağlıyken görünen ekrandaki Disconnect düğmesine basar.</summary>
+    public static bool ClickDisconnect(IntPtr hwnd)
+    {
+        if (!Focus(hwnd)) return false;
+        Click(hwnd, XDisconnect, YDisconnect);
+        return true;
+    }
+
+    static AutomationElement? FindTrayIcon()
+    {
+        var taskbar = AutomationElement.RootElement.FindFirst(TreeScope.Children,
+            new PropertyCondition(AutomationElement.ClassNameProperty, "Shell_TrayWnd"));
+        return taskbar?.FindAll(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "NotifyItemIcon"))
+            .Cast<AutomationElement>()
+            .FirstOrDefault(e => e.Current.Name.StartsWith("FortiClient", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Görev çubuğu tepsisindeki FortiClient simgesine çift tıklar (kapalı pencereyi açmanın tek yolu). Simge yoksa false.</summary>
     public static bool OpenFromTray()
     {
         try
         {
-            var taskbar = AutomationElement.RootElement.FindFirst(TreeScope.Children,
-                new PropertyCondition(AutomationElement.ClassNameProperty, "Shell_TrayWnd"));
-            var icon = taskbar?.FindAll(TreeScope.Descendants,
-                    new PropertyCondition(AutomationElement.AutomationIdProperty, "NotifyItemIcon"))
-                .Cast<AutomationElement>()
-                .FirstOrDefault(e => e.Current.Name.StartsWith("FortiClient", StringComparison.OrdinalIgnoreCase));
+            var icon = FindTrayIcon();
             if (icon == null) return false;
 
             var r = icon.Current.BoundingRectangle;
@@ -345,6 +476,13 @@ public static class ClientLauncher
     }
 
     /// <summary>Çalışan istemcinin görünür ana penceresi (yoksa IntPtr.Zero).</summary>
+    /// <summary>Yalnızca ekranda görünen pencere (tepsiye gizlenmiş pencereyi saymaz).</summary>
+    public static IntPtr FindVisibleWindow(string exe, string? hint)
+    {
+        IntPtr h = FindWindow(exe, hint);
+        return h != IntPtr.Zero && IsWindowVisible(h) ? h : IntPtr.Zero;
+    }
+
     public static IntPtr FindWindow(string exe, string? hint)
     {
         var pids = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe))

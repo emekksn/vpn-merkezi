@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -53,7 +53,21 @@ public static class KnownPaths
 
     public static string WireGuardExe => Path.Combine(PF, "WireGuard", "wireguard.exe");
     public static string WireGuardConfigDir => Path.Combine(PF, "WireGuard", "Data", "Configurations");
-    public static string FortiExe => Path.Combine(PF, "Fortinet", "FortiClient", "FortiClient.exe");
+    /// <summary>Kurulu FortiClient (sürüm ne olursa olsun): kurulum klasörü kayıt defterinden okunur.</summary>
+    public static string FortiExe
+    {
+        get
+        {
+            try
+            {
+                using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Fortinet\FortiClient");
+                if (k?.GetValue("INSTALLDIR") is string dir && File.Exists(Path.Combine(dir, "FortiClient.exe")))
+                    return Path.Combine(dir, "FortiClient.exe");
+            }
+            catch { }
+            return Path.Combine(PF, "Fortinet", "FortiClient", "FortiClient.exe");
+        }
+    }
     public static string GlobalProtectExe => Path.Combine(PF, "Palo Alto Networks", "GlobalProtect", "PanGPA.exe");
     public static string F5Cli => Path.Combine(PF86, "F5 VPN", "f5fpc.exe");
     public static string RasDial => Path.Combine(Environment.SystemDirectory, "rasdial.exe");
