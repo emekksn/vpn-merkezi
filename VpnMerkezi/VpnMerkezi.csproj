@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>VpnMerkezi</AssemblyName>
+    <RootNamespace>VpnMerkezi</RootNamespace>
+    <Product>VPN Merkezi</Product>
+    <Version>1.0.0</Version>
+    <Authors>Emek Kişin</Authors>
+    <Company>Emek Kişin</Company>
+    <Copyright>© 2026 Emek Kişin</Copyright>
+    <AssemblyTitle>VPN Merkezi</AssemblyTitle>
+    <Description>Tüm VPN bağlantılarını tek yerden yöneten Windows uygulaması</Description>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- WPF Fluent (Windows 11) teması deneysel olarak işaretli -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <!-- Otomatik güncelleme (GitHub Releases üzerinden) -->
+  <ItemGroup>
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+  <!-- Giriş noktası Program.Main (Velopack'in kurulum/güncelleme kancaları önce çalışmalı) -->
+  <PropertyGroup>
+    <StartupObject>VpnMerkezi.Program</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
+
+</Project>

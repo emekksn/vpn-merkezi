@@ -1,0 +1,136 @@
+using System;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
+
+namespace VpnMerkezi.Models;
+
+public enum VpnKind { WireGuard, Sophos, FortiClient, GlobalProtect, BigIp, WindowsBuiltIn, Custom }
+
+public enum VpnState { Unknown, Disconnected, Connecting, Connected }
+
+public abstract class Observable : INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    protected void Raise([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    protected bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (Equals(field, value)) return false;
+        field = value;
+        Raise(name);
+        return true;
+    }
+}
+
+/// <summary>Bir VPN bağlantısı. Şifre burada DEĞİL, Windows Kimlik Bilgisi Yöneticisi'nde tutulur.</summary>
+public sealed class VpnProfile : Observable
+{
+    string _name = "", _target = "", _username = "";
+    VpnKind _kind;
+    VpnState _state = VpnState.Unknown;
+    bool _busy, _hasPassword;
+
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+    public string Name { get => _name; set => Set(ref _name, value); }
+
+    public VpnKind Kind
+    {
+        get => _kind;
+        set { if (Set(ref _kind, value)) { Raise(nameof(KindLabel)); Raise(nameof(Subtitle)); } }
+    }
+
+    /// <summary>Türe göre: tünel adı / .conf yolu, Sophos bağlantı adı, portal adresi, Windows VPN adı ya da bağdaştırıcı adı.</summary>
+    public string Target
+    {
+        get => _target;
+        set { if (Set(ref _target, value)) Raise(nameof(Subtitle)); }
+    }
+
+    public string Username { get => _username; set => Set(ref _username, value); }
+    public string ExePath { get; set; } = "";
+    public string Arguments { get; set; } = "";
+    public bool AutoFill { get; set; } = true;
+    public bool AutoSubmit { get; set; }
+
+    // ---- Çalışma anı durumu (diske yazılmaz) ----
+
+    [JsonIgnore]
+    public VpnState State
+    {
+        get => _state;
+        set
+        {
+            if (Set(ref _state, value))
+            {
+                Raise(nameof(StateText));
+                Raise(nameof(ActionText));
+                Raise(nameof(IsConnected));
+            }
+        }
+    }
+
+    [JsonIgnore]
+    public bool IsBusy
+    {
+        get => _busy;
+        set { if (Set(ref _busy, value)) { Raise(nameof(IsIdle)); Raise(nameof(StateText)); } }
+    }
+
+    [JsonIgnore] public bool IsIdle => !_busy;
+    [JsonIgnore] public bool IsConnected => _state == VpnState.Connected;
+    [JsonIgnore] public bool HasPassword { get => _hasPassword; set => Set(ref _hasPassword, value); }
+
+    [JsonIgnore] public string KindLabel => LabelOf(Kind);
+
+    [JsonIgnore]
+    public string Subtitle => string.IsNullOrWhiteSpace(Target) ? KindLabel : $"{KindLabel}  ·  {Target}";
+
+    [JsonIgnore]
+    public string StateText => _busy ? "İşlem yapılıyor…" : _state switch
+    {
+        VpnState.Connected => "Bağlı",
+        VpnState.Connecting => "Bağlanıyor…",
+        VpnState.Disconnected => "Bağlı değil",
+        _ => "Durum bilinmiyor",
+    };
+
+    [JsonIgnore] public string ActionText => _state == VpnState.Connected ? "Kes" : "Bağlan";
+
+    public static string LabelOf(VpnKind k) => k switch
+    {
+        VpnKind.WireGuard => "WireGuard",
+        VpnKind.Sophos => "Sophos Connect",
+        VpnKind.FortiClient => "FortiClient VPN",
+        VpnKind.GlobalProtect => "GlobalProtect",
+        VpnKind.BigIp => "BIG-IP Edge (F5)",
+        VpnKind.WindowsBuiltIn => "Windows VPN",
+        _ => "Diğer program",
+    };
+
+    public void CopyFrom(VpnProfile o)
+    {
+        Name = o.Name; Kind = o.Kind; Target = o.Target; Username = o.Username;
+        ExePath = o.ExePath; Arguments = o.Arguments; AutoFill = o.AutoFill; AutoSubmit = o.AutoSubmit;
+    }
+
+    public VpnProfile Clone()
+    {
+        var c = new VpnProfile { Id = Id };
+        c.CopyFrom(this);
+        return c;
+    }
+}
+
+public sealed class AppSettings
+{
+    public bool RequireHello { get; set; }
+    public bool ExclusiveConnect { get; set; } = true;
+    public bool Notifications { get; set; } = true;
+    public int ClipboardSeconds { get; set; } = 30;
+    /// <summary>"System", "Light" ya da "Dark"</summary>
+    public string Theme { get; set; } = "System";
+}
