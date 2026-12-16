@@ -82,6 +82,133 @@
             <Setter Property="Padding" Value="0"/>
         </Style>
 
+        <!-- Grup başlığı: düz, tam genişlik, tıklanabilir -->
+        <Style x:Key="GroupHeader" TargetType="Button">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Padding="12,10,14,10" Background="Transparent">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#0C808080"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Sekme düğmesi (hap) -->
+        <Style x:Key="TabPill" TargetType="RadioButton">
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" CornerRadius="16" Padding="14,6" BorderThickness="1"
+                                Background="Transparent" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                            <ContentPresenter x:Name="Cp" TextElement.FontWeight="SemiBold"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#14808080"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                <Setter TargetName="Cp" Property="TextElement.Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Boşsa gizlenen ikinci satır -->
+        <Style x:Key="DetailText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Opacity" Value="0.6"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Bir bağlantı satırı (grup içinde) -->
+        <DataTemplate x:Key="RowTemplate">
+            <Border Style="{StaticResource Row}" Padding="20,9,12,9" MouseLeftButtonDown="Card_MouseDown"
+                    ToolTip="Çift tıklayarak bağlanın / kesin">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Ellipse Style="{StaticResource Dot}" Margin="0,0,12,0" VerticalAlignment="Center"/>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding DisplayName}" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="&#xE192;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                       Opacity="0.5" Margin="8,3,0,0" ToolTip="Şifre kayıtlı"
+                                       Visibility="{Binding HasPassword, Converter={StaticResource BoolToVis}}"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Detail}" Style="{StaticResource DetailText}"/>
+                    </StackPanel>
+
+                    <Border Grid.Column="2" Style="{StaticResource Pill}">
+                        <TextBlock Text="{Binding StateText}" Style="{StaticResource PillText}"/>
+                    </Border>
+
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- Favori yıldızı -->
+                        <Button Content="{Binding FavoriteGlyph}" Click="Favorite_Click" Width="30" Height="30" Padding="0"
+                                Margin="0,0,4,0" FontFamily="{StaticResource IconFont}" FontSize="14"
+                                Background="Transparent" BorderThickness="0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                    <Setter Property="Opacity" Value="0.45"/>
+                                    <Setter Property="ToolTip" Value="Favorilere ekle"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                            <Setter Property="Foreground" Value="#D97706"/>
+                                            <Setter Property="Opacity" Value="1"/>
+                                            <Setter Property="ToolTip" Value="Favorilerden çıkar"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="{Binding ActionText}" MinWidth="72" Height="30" Margin="0,0,4,0"
+                                IsEnabled="{Binding IsIdle}" Click="Toggle_Click"/>
+                        <Button Style="{StaticResource IconButton}" Content="&#xE712;" Height="30"
+                                Click="More_Click" ToolTip="Diğer işlemler">
+                            <Button.ContextMenu>
+                                <ContextMenu FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+                                    <MenuItem Header="Şifreyi panoya kopyala" Click="CopyPassword_Click"
+                                              Visibility="{Binding HasPassword, Converter={StaticResource BoolToVis}}"/>
+                                    <MenuItem Header="Kullanıcı adını kopyala" Click="CopyUser_Click"/>
+                                    <Separator/>
+                                    <MenuItem Header="Düzenle…" Click="Edit_Click"/>
+                                    <MenuItem Header="Sil" Click="Delete_Click"/>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
         <!-- İnce, yalnızca fare üzerindeyken görünen kaydırma çubuğu -->
         <Style x:Key="SlimScrollBar" TargetType="ScrollBar">
             <Setter Property="Width" Value="6"/>
@@ -151,16 +278,15 @@
                     <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="14"/>
                 </Button>
             </StackPanel>
-            <!-- Logo: uygulamanın kalkanı; bağlıyken yeşil + onay, değilken gri + halka (tepsi simgesiyle aynı) -->
+            <!-- Logo: kalkan + içe akan oklar (her şey merkezde); bağlıyken yeşil, değilken gri (tepsi ve exe simgesiyle aynı) -->
             <Viewbox DockPanel.Dock="Left" Width="46" Height="46" Margin="0,0,12,0" VerticalAlignment="Center">
                 <Canvas Width="32" Height="32">
                     <Path x:Name="LogoShield" Fill="#64748B" Data="M16,2 L28,7 L28,15 C28,23 22,28 16,30 C10,28 4,23 4,15 L4,7 Z"/>
-                    <Path Stroke="White" StrokeThickness="1.1" Opacity="0.55" StrokeLineJoin="Round" Data="M16,8.2 L9.6,20.6 L22.4,20.6 Z"/>
                     <Path Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                          Data="M16,16 L16,8.2 M16,16 L9.6,20.6 M16,16 L22.4,20.6"/>
-                    <Path Fill="White" Data="M13.4,8.2 A2.6,2.6 0 1 1 18.6,8.2 A2.6,2.6 0 1 1 13.4,8.2 M7,20.6 A2.6,2.6 0 1 1 12.2,20.6 A2.6,2.6 0 1 1 7,20.6 M19.8,20.6 A2.6,2.6 0 1 1 25,20.6 A2.6,2.6 0 1 1 19.8,20.6"/>
-                    <Ellipse Canvas.Left="11.8" Canvas.Top="11.8" Width="8.4" Height="8.4" Fill="White"/>
-                    <Ellipse x:Name="LogoCore" Canvas.Left="14" Canvas.Top="14" Width="4" Height="4" Fill="#64748B"/>
+                          Data="M8.5,9.5 L13,14 M23.5,9.5 L19,14 M8.5,22.5 L13,18 M23.5,22.5 L19,18"/>
+                    <Path Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          Data="M13,11.6 L13,14 L10.6,14 M19,11.6 L19,14 L21.4,14 M13,20.4 L13,18 L10.6,18 M19,20.4 L19,18 L21.4,18"/>
+                    <Ellipse Canvas.Left="13.6" Canvas.Top="13.6" Width="4.8" Height="4.8" Fill="White"/>
                 </Canvas>
             </Viewbox>
             <StackPanel VerticalAlignment="Center">
@@ -185,60 +311,71 @@
             </DockPanel>
         </Border>
 
-        <Border Grid.Row="2" CornerRadius="10" BorderThickness="1" ClipToBounds="True"
-                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+        <DockPanel Grid.Row="2">
+            <!-- Sekmeler -->
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+                <RadioButton x:Name="TabAll" Style="{StaticResource TabPill}" Content="Tümü" IsChecked="True" Checked="Tab_Checked"/>
+                <RadioButton x:Name="TabFavorites" Style="{StaticResource TabPill}" Content="★  Favoriler" Checked="Tab_Checked"/>
+                <RadioButton x:Name="TabConnected" Style="{StaticResource TabPill}" Content="●  Bağlı" Checked="Tab_Checked"/>
+            </StackPanel>
             <Grid>
+                <TextBlock x:Name="TabEmptyText" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center"
+                           HorizontalAlignment="Center" VerticalAlignment="Top" Margin="20,40,20,0" MaxWidth="360" Opacity="0.7"/>
                 <ScrollViewer Style="{StaticResource OverlayScroll}">
-                    <ItemsControl x:Name="ProfileList" Margin="0,-1,0,0">
+                    <!-- VPN türüne göre gruplar: başlığa tıklayınca açılır / kapanır -->
+                    <ItemsControl x:Name="GroupList" Margin="0,0,8,0">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Style="{StaticResource Row}" MouseLeftButtonDown="Card_MouseDown"
-                                        ToolTip="Çift tıklayarak bağlanın / kesin">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-
-                                        <Ellipse Style="{StaticResource Dot}" Margin="0,0,14,0" VerticalAlignment="Center"/>
-
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                <TextBlock Text="{Binding Subtitle}" FontSize="12" Opacity="0.6"
+                                <!-- Her VPN türü kendi kartında; kartlar arasında boşluk -->
+                                <Border CornerRadius="10" BorderThickness="1" Margin="0,0,0,10" ClipToBounds="True"
+                                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                                    <StackPanel>
+                                        <Button Style="{StaticResource GroupHeader}" Click="GroupHeader_Click"
+                                                ToolTip="Açmak / kapatmak için tıklayın">
+                                            <DockPanel LastChildFill="True">
+                                                <!-- Renkli tür rozeti -->
+                                                <Border DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="8" Margin="0,0,12,0"
+                                                        Background="{Binding BadgeColor}" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Badge}" Foreground="White" FontWeight="Bold" FontSize="12"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Chevron}" FontFamily="{StaticResource IconFont}"
+                                                           FontSize="12" Opacity="0.6" VerticalAlignment="Center" Margin="12,0,2,0"/>
+                                                <!-- Bağlıysa yeşil, değilse sayı -->
+                                                <Border DockPanel.Dock="Right" CornerRadius="10" Padding="10,3" VerticalAlignment="Center">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="#14808080"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding AnyConnected}" Value="True">
+                                                                    <Setter Property="Background" Value="#2216A34A"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock Text="{Binding Summary}" FontSize="12" MaxWidth="240" TextTrimming="CharacterEllipsis">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Opacity" Value="0.75"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding AnyConnected}" Value="True">
+                                                                        <Setter Property="Foreground" Value="#16A34A"/>
+                                                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                        <Setter Property="Opacity" Value="1"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Border>
+                                                <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
                                                            TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="&#xE192;" FontFamily="{StaticResource IconFont}" FontSize="11"
-                                                           Opacity="0.5" Margin="8,2,0,0" ToolTip="Şifre kayıtlı"
-                                                           Visibility="{Binding HasPassword, Converter={StaticResource BoolToVis}}"/>
-                                            </StackPanel>
-                                        </StackPanel>
-
-                                        <Border Grid.Column="2" Style="{StaticResource Pill}">
-                                            <TextBlock Text="{Binding StateText}" Style="{StaticResource PillText}"/>
-                                        </Border>
-
-                                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="{Binding ActionText}" MinWidth="76" Height="32" Margin="0,0,4,0"
-                                                    IsEnabled="{Binding IsIdle}" Click="Toggle_Click"/>
-                                            <Button Style="{StaticResource IconButton}" Content="&#xE712;"
-                                                    Click="More_Click" ToolTip="Diğer işlemler">
-                                                <Button.ContextMenu>
-                                                    <ContextMenu FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
-                                                        <MenuItem Header="Şifreyi panoya kopyala" Click="CopyPassword_Click"
-                                                                  Visibility="{Binding HasPassword, Converter={StaticResource BoolToVis}}"/>
-                                                        <MenuItem Header="Kullanıcı adını kopyala" Click="CopyUser_Click"/>
-                                                        <Separator/>
-                                                        <MenuItem Header="Düzenle…" Click="Edit_Click"/>
-                                                        <MenuItem Header="Sil" Click="Delete_Click"/>
-                                                    </ContextMenu>
-                                                </Button.ContextMenu>
-                                            </Button>
-                                        </StackPanel>
-                                    </Grid>
+                                            </DockPanel>
+                                        </Button>
+                                        <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource RowTemplate}"
+                                                      Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVis}}"/>
+                                    </StackPanel>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -253,7 +390,7 @@
                             Style="{DynamicResource AccentButtonStyle}"/>
                 </StackPanel>
             </Grid>
-        </Border>
+        </DockPanel>
 
         <!-- Alt bilgi -->
         <StackPanel Grid.Row="3" Margin="0,10,0,0">
@@ -272,10 +409,12 @@
             <!-- Sürüm satırı -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,2,0">
                 <TextBlock x:Name="VersionText" FontSize="12" Opacity="0.75" VerticalAlignment="Center"/>
-                <TextBlock x:Name="UpdateStateText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 <Button x:Name="UpdateCheckBtn" Click="CheckUpdate_Click" Content="&#xE72C;" FontFamily="{StaticResource IconFont}"
-                        FontSize="12" Width="26" Height="26" Padding="0" Margin="4,0,8,0" Background="Transparent"
+                        FontSize="12" Width="26" Height="26" Padding="0" Margin="6,0,0,0" Background="Transparent"
                         BorderThickness="0" ToolTip="Güncellemeleri denetle"/>
+                <!-- Güncelleme durumu: her zaman yenile simgesinin sağında -->
+                <TextBlock x:Name="UpdateStateText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Margin="2,0,10,0" Cursor="Hand" MouseLeftButtonUp="UpdateState_Click"/>
                 <TextBlock x:Name="CreditText" FontSize="12" Opacity="0.6" VerticalAlignment="Center"/>
             </StackPanel>
         </StackPanel>

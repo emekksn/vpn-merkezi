@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
@@ -35,7 +35,18 @@ public sealed class VpnProfile : Observable
 
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
-    public string Name { get => _name; set => Set(ref _name, value); }
+    public string Name { get => _name; set { if (Set(ref _name, value)) { Raise(nameof(DisplayName)); Raise(nameof(Detail)); } } }
+
+    /// <summary>Grup içinde gösterilen ad: grup başlığı türü zaten söylediği için "Forti · " gibi önekler atılır.</summary>
+    [JsonIgnore]
+    public string DisplayName
+    {
+        get
+        {
+            int i = _name.IndexOf(" · ", StringComparison.Ordinal);
+            return i > 0 && i < _name.Length - 3 ? _name[(i + 3)..] : _name;
+        }
+    }
 
     public VpnKind Kind
     {
@@ -47,13 +58,19 @@ public sealed class VpnProfile : Observable
     public string Target
     {
         get => _target;
-        set { if (Set(ref _target, value)) Raise(nameof(Subtitle)); }
+        set { if (Set(ref _target, value)) { Raise(nameof(Subtitle)); Raise(nameof(Detail)); } }
     }
 
-    public string Username { get => _username; set => Set(ref _username, value); }
+    public string Username { get => _username; set { if (Set(ref _username, value)) Raise(nameof(Detail)); } }
     public string ExePath { get; set; } = "";
     public string Arguments { get; set; } = "";
     public bool AutoFill { get; set; } = true;
+
+    bool _favorite;
+    /// <summary>Favoriler sekmesinde gösterilir.</summary>
+    public bool IsFavorite { get => _favorite; set { if (Set(ref _favorite, value)) Raise(nameof(FavoriteGlyph)); } }
+    /// <summary>Dolu / boş yıldız simgesi</summary>
+    [JsonIgnore] public string FavoriteGlyph => _favorite ? "" : "";
     public bool AutoSubmit { get; set; }
 
     // ---- Çalışma anı durumu (diske yazılmaz) ----
@@ -86,6 +103,11 @@ public sealed class VpnProfile : Observable
 
     [JsonIgnore] public string KindLabel => LabelOf(Kind);
 
+    /// <summary>Grup içindeki satırın ikinci satırı: kullanıcı adı, yoksa addan farklıysa hedef (boşsa gizlenir).</summary>
+    [JsonIgnore]
+    public string Detail => _username.Length > 0 ? _username
+        : _target.Length > 0 && !string.Equals(_target, DisplayName, StringComparison.OrdinalIgnoreCase) ? _target : "";
+
     [JsonIgnore]
     public string Subtitle => string.IsNullOrWhiteSpace(Target) ? KindLabel : $"{KindLabel}  ·  {Target}";
 
@@ -115,6 +137,7 @@ public sealed class VpnProfile : Observable
     {
         Name = o.Name; Kind = o.Kind; Target = o.Target; Username = o.Username;
         ExePath = o.ExePath; Arguments = o.Arguments; AutoFill = o.AutoFill; AutoSubmit = o.AutoSubmit;
+        IsFavorite = o.IsFavorite;
     }
 
     public VpnProfile Clone()
@@ -133,4 +156,6 @@ public sealed class AppSettings
     public int ClipboardSeconds { get; set; } = 30;
     /// <summary>"System", "Light" ya da "Dark"</summary>
     public string Theme { get; set; } = "System";
+    /// <summary>Ana ekranda kullanıcının açtığı/kapattığı gruplar (tür adı → açık mı)</summary>
+    public System.Collections.Generic.Dictionary<string, bool> Groups { get; set; } = new();
 }

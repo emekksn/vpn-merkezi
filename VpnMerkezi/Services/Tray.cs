@@ -17,8 +17,8 @@ public static class IconFactory
                   : (_off ??= Make(Color.FromArgb(100, 116, 139), false));
 
     /// <summary>
-    /// Merkez logosu (32x32 ızgara): yuvarlak kare zemin, ortada büyük merkez düğüm,
-    /// köşelerde ona bağlanan dört VPN düğümü. MainWindow/SettingsWindow'daki XAML ile aynı geometri.
+    /// Logo (32x32 ızgara): kalkan + merkeze akan dört çizgi; bağlıyken yeşil, değilken gri.
+    /// MainWindow/SettingsWindow'daki XAML ve app.ico ile aynı geometri.
     /// </summary>
     static Icon Make(Color color, bool _)
     {
@@ -38,15 +38,13 @@ public static class IconFactory
             using var fill = new SolidBrush(color);
             g.FillPath(fill, bg);
 
-            // Üçgen ağ: merkeze bağlanan üç VPN düğümü
-            var nodes = new[] { new PointF(16, 8.2f), new PointF(9.6f, 20.6f), new PointF(22.4f, 20.6f) };
-            using var thin = new Pen(Color.FromArgb(140, Color.White), 1.1f) { LineJoin = LineJoin.Round };
-            g.DrawPolygon(thin, nodes);
-            using var pen = new Pen(Color.White, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-            foreach (var n in nodes) g.DrawLine(pen, 16, 16, n.X, n.Y);
-            foreach (var n in nodes) g.FillEllipse(Brushes.White, n.X - 2.6f, n.Y - 2.6f, 5.2f, 5.2f);
-            g.FillEllipse(Brushes.White, 11.8f, 11.8f, 8.4f, 8.4f);
-            g.FillEllipse(fill, 14, 14, 4, 4);
+            // Merkez: dört köşeden ortaya akan çizgiler (küçük boyutta ok uçsuz sade hâli)
+            using var pen = new Pen(Color.White, 2.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawLine(pen, 9, 10, 13.4f, 14.4f);
+            g.DrawLine(pen, 23, 10, 18.6f, 14.4f);
+            g.DrawLine(pen, 9, 22, 13.4f, 17.6f);
+            g.DrawLine(pen, 23, 22, 18.6f, 17.6f);
+            g.FillEllipse(Brushes.White, 13.2f, 13.2f, 5.6f, 5.6f);
         }
         return Icon.FromHandle(bmp.GetHicon());
     }

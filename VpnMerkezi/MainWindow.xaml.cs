@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Windows;
@@ -24,9 +26,10 @@ public partial class MainWindow : Window
         _m = manager;
         Icon = IconFactory.ToImageSource(IconFactory.Get(true));
 
-        ProfileList.ItemsSource = _m.Profiles;
-        _m.Profiles.CollectionChanged += (_, _) => UpdateSummary();
-        _m.Refreshed += UpdateSummary;
+        GroupList.ItemsSource = _groups;
+        RebuildGroups();
+        _m.Profiles.CollectionChanged += (_, _) => { RebuildGroups(); UpdateSummary(); };
+        _m.Refreshed += () => { RebuildGroups(); UpdateSummary(); };
         _m.Info += (p, msg) => SetStatus($"{p.Name}: {msg}");
         _m.Error += (p, msg) =>
         {
@@ -43,6 +46,106 @@ public partial class MainWindow : Window
     }
 
     IntPtr Hwnd => IsVisible ? new WindowInteropHelper(this).Handle : IntPtr.Zero;
+
+    // ---------- Türe göre açılıp kapanan gruplar ----------
+
+    readonly ObservableCollection<ProfileGroup> _groups = new();
+
+    enum Tab { All, Favorites, Connected }
+    Tab _tab = Tab.All;
+
+    static bool On(VpnProfile p) => p.State == VpnState.Connected;
+
+    /// <summary>
+    /// Seçili sekmeye göre kartları kurar.
+    /// Tümü: VPN türüne göre kartlar; bağlı VPN'in kartı ve satırı en üstte. Kartın açık/kapalı durumu hatırlanır;
+    /// ilk kez görülen kart az bağlantısı varsa (≤ 4) açık, kalabalıksa kapalı başlar.
+    /// Favoriler / Bağlı: tek kart.
+    /// </summary>
+    void RebuildGroups()
+    {
+        var byName = StringComparer.CurrentCultureIgnoreCase;
+        IOrderedEnumerable<VpnProfile> Sort(IEnumerable<VpnProfile> ps) =>
+            ps.OrderByDescending(On).ThenBy(p => p.DisplayName, byName);
+
+        var want = new List<(string Key, Func<ProfileGroup> Make, List<VpnProfile> Items)>();
+        switch (_tab)
+        {
+            case Tab.All:
+                foreach (var kind in _m.Profiles.Select(p => p.Kind).Distinct()
+                             .OrderByDescending(k => _m.Profiles.Any(p => p.Kind == k && On(p))).ThenBy(k => (int)k))
+                {
+                    var items = Sort(_m.Profiles.Where(p => p.Kind == kind)).ToList();
+                    want.Add((kind.ToString(), () =>
+                    {
+                        bool open = _m.Settings.Groups.TryGetValue(kind.ToString(), out var saved) ? saved : items.Count <= 4;
+                        return new ProfileGroup(kind, open);
+                    }, items));
+                }
+                break;
+            case Tab.Favorites:
+                want.Add(("★", () => new ProfileGroup("★", "Favoriler", "★", "#D97706"),
+                          Sort(_m.Profiles.Where(p => p.IsFavorite)).ToList()));
+                break;
+            case Tab.Connected:
+                want.Add(("●", () => new ProfileGroup("●", "Şu an bağlı", "✓", "#16A34A"),
+                          Sort(_m.Profiles.Where(On)).ToList()));
+                break;
+        }
+        want.RemoveAll(w => w.Items.Count == 0);
+
+        foreach (var g in _groups.Where(g => want.All(w => w.Key != g.Key)).ToList()) _groups.Remove(g);
+        for (int i = 0; i < want.Count; i++)
+        {
+            var (key, make, items) = want[i];
+            var g = _groups.FirstOrDefault(x => x.Key == key);
+            if (g == null) _groups.Insert(i, g = make());
+            else if (_groups.IndexOf(g) != i) _groups.Move(_groups.IndexOf(g), i);
+            if (!g.Items.SequenceEqual(items))
+            {
+                g.Items.Clear();
+                foreach (var p in items) g.Items.Add(p);
+            }
+        }
+
+        // Sekme başlıkları ve boş sekme açıklaması
+        int favs = _m.Profiles.Count(p => p.IsFavorite), on = _m.Profiles.Count(On);
+        TabFavorites.Content = favs > 0 ? $"★  Favoriler ({favs})" : "★  Favoriler";
+        TabConnected.Content = on > 0 ? $"●  Bağlı ({on})" : "●  Bağlı";
+        TabEmptyText.Text = _tab switch
+        {
+            Tab.Favorites when favs == 0 => "Henüz favori yok. Sık kullandığınız bağlantının satırındaki ☆ yıldıza basın.",
+            Tab.Connected when on == 0 => "Şu an bağlı bir VPN yok.",
+            _ => "",
+        };
+        TabEmptyText.Visibility = TabEmptyText.Text.Length > 0 && _m.Profiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void Tab_Checked(object sender, RoutedEventArgs e)
+    {
+        if (GroupList == null) return; // pencere kurulurken
+        _tab = sender == TabFavorites ? Tab.Favorites : sender == TabConnected ? Tab.Connected : Tab.All;
+        _groups.Clear(); // sekme değişince kartlar baştan kurulsun
+        RebuildGroups();
+    }
+
+    void Favorite_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProfileOf(sender) is not { } p) return;
+        p.IsFavorite = !p.IsFavorite;
+        _m.Save();
+        RebuildGroups();
+    }
+
+    void GroupHeader_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not ProfileGroup g) return;
+        g.IsExpanded = !g.IsExpanded;
+        if (_tab != Tab.All) return; // tek kartlı sekmelerde hatırlamaya gerek yok
+        _m.Settings.Groups[g.Key] = g.IsExpanded;
+        _m.SaveSettings();
+    }
+
 
     static VpnProfile? ProfileOf(object sender) => (sender as FrameworkElement)?.DataContext as VpnProfile;
 
@@ -115,7 +218,6 @@ public partial class MainWindow : Window
         bool connected = on.Count > 0;
         var logo = new SolidColorBrush(connected ? Color.FromRgb(22, 163, 74) : Color.FromRgb(100, 116, 139));
         LogoShield.Fill = logo;
-        LogoCore.Fill = logo;
     }
 
     // ---------- Kart işlemleri ----------
@@ -163,6 +265,7 @@ public partial class MainWindow : Window
         var copy = p.Clone();
         if (new ProfileEditorWindow(copy, isNew: false) { Owner = this }.ShowDialog() != true) return;
         p.CopyFrom(copy);
+        RebuildGroups(); // tür ya da ad değişmiş olabilir
         p.HasPassword = CredentialStore.Has(p.Id);
         p.State = VpnState.Unknown;
         _m.Save();
@@ -226,18 +329,22 @@ public partial class MainWindow : Window
         SetStatus(msg);
     }
 
+    /// <summary>Durum yazısına tıklama: güncelleme hazırsa kurma bandını aç, değilse yeniden denetle.</summary>
+    void UpdateState_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => CheckUpdate_Click(sender, e);
+
     /// <summary>Alt satırda sürümün yanındaki kısa durum: Güncel / Yeni sürüm / denetleniyor…</summary>
     void ShowUpdateState()
     {
         var u = ((App)Application.Current).Updates;
         var green = new SolidColorBrush(Color.FromRgb(0x16, 0xA3, 0x4A));
+        var amber = new SolidColorBrush(Color.FromRgb(0xD9, 0x77, 0x06));
         (string text, Brush? brush, string tip) = u.State switch
         {
-            UpdateState.Checking => ("denetleniyor…", null, "Güncellemeler denetleniyor"),
             UpdateState.UpToDate => ("✓ Güncel", green, "Uygulamanız güncel"),
-            UpdateState.Ready => ($"↑ {u.PendingVersion} hazır", green, "Yeni sürüm indirildi"),
-            UpdateState.Failed => ("denetlenemedi", null, "İnternet bağlantınızı kontrol edip tekrar deneyin"),
-            _ => ("", null, "Güncellemeleri denetle"),
+            UpdateState.Ready => ("↑ Güncelleme mevcut", amber, $"Sürüm {u.PendingVersion} indirildi. Kurmak için tıklayın."),
+            UpdateState.Failed => ("Denetlenemedi", null, "İnternet bağlantınızı kontrol edip yenile simgesine basın"),
+            UpdateState.NotInstalled => ("Test kopyası", null, "Bu kopya kurulum dosyasıyla kurulmadığı için kendini güncelleyemez"),
+            _ => ("Denetleniyor…", null, "Güncellemeler denetleniyor"),
         };
         UpdateStateText.Text = text;
         UpdateStateText.ToolTip = tip;

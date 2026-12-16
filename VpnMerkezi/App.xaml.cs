@@ -68,19 +68,16 @@ public partial class App : Application
         _timer.Start();
         _ = Manager.RefreshAsync();
 
-        // Otomatik güncelleme: açılıştan 15 sn sonra, sonra her 4 saatte bir denetle
+        // Otomatik güncelleme: her açılışta hemen denetle, sonra her 4 saatte bir
         Updates.UpdateReady += info =>
         {
             _window.ShowUpdateBanner(Updates.PendingVersion ?? "", Updates.PendingNotes);
             _tray.Notify("Yeni sürüm hazır",
                 $"VPN Merkezi {Updates.PendingVersion} indirildi. Kurmak için pencereden 'Yeniden başlat'a basın.");
         };
-        _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
-        _updateTimer.Tick += async (_, _) =>
-        {
-            _updateTimer.Interval = TimeSpan.FromHours(4);
-            await Updates.CheckAsync();
-        };
+        _ = Updates.CheckAsync();
+        _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(4) };
+        _updateTimer.Tick += async (_, _) => await Updates.CheckAsync();
         _updateTimer.Start();
     }
 

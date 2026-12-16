@@ -100,12 +100,11 @@
                 <Viewbox DockPanel.Dock="Left" Width="40" Height="40" Margin="0,0,12,0" VerticalAlignment="Center">
                 <Canvas Width="32" Height="32">
                     <Path Fill="#16A34A" Data="M16,2 L28,7 L28,15 C28,23 22,28 16,30 C10,28 4,23 4,15 L4,7 Z"/>
-                    <Path Stroke="White" StrokeThickness="1.1" Opacity="0.55" StrokeLineJoin="Round" Data="M16,8.2 L9.6,20.6 L22.4,20.6 Z"/>
                     <Path Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                          Data="M16,16 L16,8.2 M16,16 L9.6,20.6 M16,16 L22.4,20.6"/>
-                    <Path Fill="White" Data="M13.4,8.2 A2.6,2.6 0 1 1 18.6,8.2 A2.6,2.6 0 1 1 13.4,8.2 M7,20.6 A2.6,2.6 0 1 1 12.2,20.6 A2.6,2.6 0 1 1 7,20.6 M19.8,20.6 A2.6,2.6 0 1 1 25,20.6 A2.6,2.6 0 1 1 19.8,20.6"/>
-                    <Ellipse Canvas.Left="11.8" Canvas.Top="11.8" Width="8.4" Height="8.4" Fill="White"/>
-                    <Ellipse Canvas.Left="14" Canvas.Top="14" Width="4" Height="4" Fill="#16A34A"/>
+                          Data="M8.5,9.5 L13,14 M23.5,9.5 L19,14 M8.5,22.5 L13,18 M23.5,22.5 L19,18"/>
+                    <Path Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          Data="M13,11.6 L13,14 L10.6,14 M19,11.6 L19,14 L21.4,14 M13,20.4 L13,18 L10.6,18 M19,20.4 L19,18 L21.4,18"/>
+                    <Ellipse Canvas.Left="13.6" Canvas.Top="13.6" Width="4.8" Height="4.8" Fill="White"/>
                 </Canvas>
                 </Viewbox>
                 <StackPanel VerticalAlignment="Center">
