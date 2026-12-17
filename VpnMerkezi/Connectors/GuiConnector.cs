@@ -463,7 +463,11 @@ public static class ClientLauncher
 
         if (pids.Count == 0)
         {
-            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, Arguments = args ?? "" })?.Dispose();
+            // Program kendi klasöründe başlasın (VPN Merkezi'nin kurulum klasörünü kilitlemesin)
+            Process.Start(new ProcessStartInfo(exe)
+            {
+                UseShellExecute = true, Arguments = args ?? "", WorkingDirectory = Path.GetDirectoryName(exe) ?? "",
+            })?.Dispose();
             return LaunchResult.Started;
         }
 

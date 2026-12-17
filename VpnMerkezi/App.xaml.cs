@@ -24,6 +24,10 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // Çalışma klasörünü kurulum klasörünün dışına al. Buradan açılan programlar (FortiClient vb.)
+        // çalışma klasörünü devralır; kurulum klasöründe kalırsa açık oldukları sürece güncelleme kurulamaz.
+        try { Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
+
         // Tek örnek: ikinci kez açılırsa var olan pencereyi öne getir
         _mutex = new Mutex(true, MutexName, out bool first);
         if (!first)
