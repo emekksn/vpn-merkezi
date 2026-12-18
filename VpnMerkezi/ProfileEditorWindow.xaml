@@ -22,6 +22,22 @@
             <TextBlock x:Name="TargetHint" FontSize="12" Opacity="0.65" TextWrapping="Wrap" Margin="0,4,0,0"/>
         </StackPanel>
 
+        <!-- Forti: bağlantı yöntemi -->
+        <StackPanel x:Name="FortiMethodPanel">
+            <TextBlock Text="Bağlantı yöntemi" Margin="0,12,0,4"/>
+            <ComboBox x:Name="MethodBox" SelectionChanged="Method_Changed">
+                <ComboBoxItem Content="FortiClient ile bağlan" Tag=""/>
+                <ComboBoxItem Content="OpenConnect ile bağlan (FortiClient gerekmez)" Tag="OpenConnect"/>
+            </ComboBox>
+            <TextBlock x:Name="MethodHint" FontSize="12" Opacity="0.65" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <StackPanel x:Name="GatewayPanel">
+                <TextBlock Text="Sunucu adresi" Margin="0,12,0,4"/>
+                <TextBox x:Name="GatewayBox"/>
+                <TextBlock FontSize="12" Opacity="0.65" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="Örn. vpn.ornek.com:443. FortiClient'ta aynı adlı bağlantı varsa adresi oradan otomatik gelir."/>
+            </StackPanel>
+        </StackPanel>
+
         <StackPanel x:Name="ExePanel">
             <TextBlock x:Name="ExeLabel" Text="Program" Margin="0,12,0,4"/>
             <DockPanel>
@@ -36,7 +52,13 @@
             <TextBlock Text="Kullanıcı adı" Margin="0,12,0,4"/>
             <TextBox x:Name="UserBox"/>
             <TextBlock Text="Şifre" Margin="0,12,0,4"/>
-            <PasswordBox x:Name="PwdBox"/>
+            <DockPanel>
+                <Button x:Name="ShowPwdBtn" DockPanel.Dock="Right" Content="Göster" MinWidth="72" Margin="8,0,0,0" Click="ShowPwd_Click"/>
+                <Grid>
+                    <PasswordBox x:Name="PwdBox"/>
+                    <TextBox x:Name="PwdText" Visibility="Collapsed"/>
+                </Grid>
+            </DockPanel>
             <TextBlock x:Name="PwdHint" FontSize="12" Opacity="0.65" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <CheckBox x:Name="DeletePwdBox" Content="Kayıtlı şifreyi sil" Margin="0,6,0,0"/>
         </StackPanel>

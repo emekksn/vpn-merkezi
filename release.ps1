@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   VPN Merkezi'nin yeni sürümünü derler, paketler ve GitHub Releases'a yayınlar.
   Kurulu tüm bilgisayarlar bu sürümü birkaç saat içinde kendiliğinden indirir.
@@ -30,6 +30,9 @@ if (-not $LocalOnly -and $repoUrl -match '/OWNER/') { throw "AppInfo.RepoUrl hen
 
 function Step($t) { Write-Host "`n==> $t" -ForegroundColor Cyan }
 function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what başarısız (kod $LASTEXITCODE)." } }
+
+Step "OpenConnect bileşenleri hazırlanıyor"
+& (Join-Path $root 'tools\openconnect-runtime.ps1')
 
 Step "Kaynak kopyalanıyor"
 if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }

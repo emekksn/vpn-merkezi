@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -38,7 +38,9 @@ public sealed class VpnManager
     /// <summary>Kullanıcıya evet/hayır sorusu (arayüz tarafından atanır).</summary>
     public Func<string, bool> Confirm { get; set; } = _ => true;
 
-    public IVpnConnector For(VpnProfile p) => _connectors[p.Kind];
+    readonly IVpnConnector _openConnect = new OpenConnect.OpenConnectConnector();
+
+    public IVpnConnector For(VpnProfile p) => p.UsesOpenConnect ? _openConnect : _connectors[p.Kind];
 
     public void Load()
     {
@@ -63,6 +65,17 @@ public sealed class VpnManager
             }
             p.HasPassword = CredentialStore.Has(p.Id);
             Profiles.Add(p);
+        }
+        // Bir kerelik: var olan Forti bağlantılarını OpenConnect yöntemine geçir
+        if (!Settings.FortiOpenConnectMigrated)
+        {
+            foreach (var p in Profiles.Where(p => p.Kind == VpnKind.FortiClient && p.FortiMethod != "OpenConnect"))
+            {
+                p.FortiMethod = "OpenConnect";
+                migrated = true;
+            }
+            Settings.FortiOpenConnectMigrated = true;
+            SaveSettings();
         }
         if (migrated) Save();
     }
@@ -129,7 +142,11 @@ public sealed class VpnManager
     public async Task CancelAsync(VpnProfile p)
     {
         if (_ops.TryGetValue(p.Id, out var cts)) cts.Cancel();
-        if (p.Kind == VpnKind.FortiClient)
+        if (p.UsesOpenConnect)
+        {
+            try { await OpenConnect.OcClient.DisconnectAsync(p.Id); } catch { }
+        }
+        else if (p.Kind == VpnKind.FortiClient)
         {
             try { await Connectors.FortiDirect.CancelAsync(); } catch { }
         }
@@ -190,6 +207,7 @@ public sealed class VpnManager
                 {
                     if (!string.IsNullOrEmpty(msg)) Info?.Invoke(p, msg);
                     started = true;
+                    if (p.UsesOpenConnect) Save(); // ilk bağlantıda öğrenilen sertifika izi kalıcı olsun
                 }
             }
         }

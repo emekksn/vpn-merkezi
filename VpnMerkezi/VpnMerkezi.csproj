@@ -20,11 +20,20 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- WPF Fluent (Windows 11) teması deneysel olarak işaretli -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <!-- Otomatik güncelleme (GitHub Releases üzerinden) -->
   <ItemGroup>
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <!-- OpenConnect yardımcı servisi -->
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
+  </ItemGroup>
+
+  <!-- OpenConnect bileşenleri (tools\openconnect-runtime.ps1 hazırlar; git'te tutulmaz). Uygulamanın yanında "openconnect" klasörüne konur. -->
+  <ItemGroup Condition="Exists('oc-runtime')">
+    <None Include="oc-runtime\**\*" Link="openconnect\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
   <!-- Giriş noktası Program.Main (Velopack'in kurulum/güncelleme kancaları önce çalışmalı) -->

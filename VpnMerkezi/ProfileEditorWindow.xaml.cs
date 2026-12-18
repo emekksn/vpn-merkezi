@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -37,9 +37,17 @@ public partial class ProfileEditorWindow : Window
         AutoFillBox.IsChecked = profile.AutoFill;
         AutoSubmitBox.IsChecked = profile.AutoSubmit;
         NoteBox.Text = profile.Note;
+        MethodBox.SelectedIndex = profile.FortiMethod == "OpenConnect" ? 1 : 0;
+        GatewayBox.Text = profile.Gateway;
 
-        PwdHint.Text = _hadPassword
-            ? "Şifre kayıtlı. Değiştirmek istemiyorsanız boş bırakın."
+        // Kayıtlı şifre gizli (noktalı) olarak alana konur; Windows Hello onayı isteniyorsa ancak "Göster" ile gelir
+        bool prefilled = false;
+        if (_hadPassword && !Storage.LoadSettings().RequireHello)
+        {
+            try { PwdBox.Password = CredentialStore.ReadPassword(profile.Id) ?? ""; prefilled = PwdBox.Password.Length > 0; } catch { }
+        }
+        PwdHint.Text = prefilled ? "Şifre kayıtlı. Değiştirmek için yenisini yazın."
+            : _hadPassword ? "Şifre kayıtlı. Görmek için Göster'e basın; değiştirmek istemiyorsanız boş bırakın."
             : "Şifre, Windows Kimlik Bilgisi Yöneticisi'nde şifrelenmiş olarak saklanır.";
         DeletePwdBox.Visibility = _hadPassword ? Visibility.Visible : Visibility.Collapsed;
 
@@ -55,6 +63,29 @@ public partial class ProfileEditorWindow : Window
         if (_ready) ApplyKind();
     }
 
+    bool UseOc => Kind == VpnKind.FortiClient && MethodBox.SelectedIndex == 1;
+
+    void Method_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (_ready) ApplyMethod();
+    }
+
+    void ApplyMethod()
+    {
+        static Visibility V(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
+        bool oc = UseOc;
+        GatewayPanel.Visibility = V(oc);
+        FillPanel.Visibility = V(Kind is VpnKind.FortiClient or VpnKind.GlobalProtect or VpnKind.Custom && !oc);
+        if (oc && GatewayBox.Text.Trim().Length == 0)
+            GatewayBox.Text = FortiTunnels.ServerOf(TargetBox.Text.Trim());
+        MethodHint.Text = !oc
+            ? "FortiClient arka planda kullanılır; FortiClient'ın açık olması gerekir."
+            : OpenConnect.OcPaths.Installed
+                ? "FortiClient olmadan, penceresiz bağlanır. İlk bağlantıda Windows bir kez yönetici izni ister. " +
+                  "Token istenirse VPN Merkezi kodu küçük bir pencerede sorar. Tarayıcıyla giriş (SAML) kullanan bağlantılarda çalışmaz."
+                : "OpenConnect-GUI kurulu değil. Önce kurun (gitlab.com/openconnect/openconnect-gui), sonra bu yöntemi kullanın.";
+    }
+
     async void ApplyKind()
     {
         var k = Kind;
@@ -64,6 +95,8 @@ public partial class ProfileEditorWindow : Window
         FillPanel.Visibility = V(k is VpnKind.FortiClient or VpnKind.GlobalProtect or VpnKind.Custom);
         ExePanel.Visibility = V(k == VpnKind.Custom);
         BrowseTargetBtn.Visibility = V(k == VpnKind.WireGuard);
+        FortiMethodPanel.Visibility = V(k == VpnKind.FortiClient);
+        ApplyMethod();
 
         (TargetLabel.Text, TargetHint.Text) = k switch
         {
@@ -72,8 +105,8 @@ public partial class ProfileEditorWindow : Window
                 "Bağlanırken Windows yönetici izni (UAC) ister."),
             VpnKind.Sophos => ("Sophos Connect bağlantısı",
                 "Listeden seçin. Kullanıcı adı ve şifre kaydedilirse bağlantı tamamen otomatik kurulur."),
-            VpnKind.FortiClient => ("Bağlantı adı (not amaçlı)",
-                "FortiClient komut satırından yönetilemiyor: program açılır, bilgiler otomatik doldurulur ya da şifre panoya kopyalanır."),
+            VpnKind.FortiClient => ("Bağlantı adı",
+                "FortiClient'ta tanımlı bağlantının adı. OpenConnect yönteminde sunucu adresi bu addan bulunur."),
             VpnKind.GlobalProtect => ("Portal adresi (not amaçlı)",
                 "GlobalProtect açılır, bilgiler otomatik doldurulur ya da şifre panoya kopyalanır. SSO/MFA onayını yine siz verirsiniz."),
             VpnKind.BigIp => ("Sunucu adresi",
@@ -103,6 +136,34 @@ public partial class ProfileEditorWindow : Window
         TargetBox.Text = current;
     }
 
+    /// <summary>Şifreyi göster/gizle. Alan boşsa kayıtlı şifre getirilir (ayarlarda istenmişse Windows Hello onayıyla).</summary>
+    async void ShowPwd_Click(object sender, RoutedEventArgs e)
+    {
+        if (PwdText.Visibility == Visibility.Visible)
+        {
+            PwdBox.Password = PwdText.Text;
+            PwdText.Clear();
+            PwdText.Visibility = Visibility.Collapsed;
+            PwdBox.Visibility = Visibility.Visible;
+            ShowPwdBtn.Content = "Göster";
+            return;
+        }
+        if (PwdBox.Password.Length == 0 && _hadPassword && DeletePwdBox.IsChecked != true)
+        {
+            if (Storage.LoadSettings().RequireHello)
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                if (!await HelloGate.VerifyAsync(hwnd, $"\"{_p.Name}\" şifresini görmek için kimliğinizi doğrulayın")) return;
+            }
+            try { PwdBox.Password = CredentialStore.ReadPassword(_p.Id) ?? ""; }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, Title); return; }
+        }
+        PwdText.Text = PwdBox.Password;
+        PwdBox.Visibility = Visibility.Collapsed;
+        PwdText.Visibility = Visibility.Visible;
+        ShowPwdBtn.Content = "Gizle";
+    }
+
     void BrowseTarget_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new OpenFileDialog { Filter = "WireGuard yapılandırması (*.conf)|*.conf|Tüm dosyalar|*.*" };
@@ -117,6 +178,8 @@ public partial class ProfileEditorWindow : Window
 
     void Save_Click(object sender, RoutedEventArgs e)
     {
+        if (PwdText.Visibility == Visibility.Visible) PwdBox.Password = PwdText.Text; // görünür alanda düzenlenmiş olabilir
+        PwdText.Clear();
         var k = Kind;
         string target = TargetBox.Text.Trim();
 
@@ -143,6 +206,11 @@ public partial class ProfileEditorWindow : Window
         _p.AutoFill = AutoFillBox.IsChecked == true;
         _p.AutoSubmit = AutoSubmitBox.IsChecked == true;
         _p.Note = NoteBox.Text.Trim();
+        string method = UseOc ? "OpenConnect" : "";
+        string gw = UseOc ? GatewayBox.Text.Trim() : _p.Gateway;
+        if (!string.Equals(gw, _p.Gateway, StringComparison.OrdinalIgnoreCase)) _p.ServerCert = ""; // sunucu değişti: sertifika yeniden öğrenilsin
+        _p.FortiMethod = method;
+        _p.Gateway = gw;
 
         try
         {

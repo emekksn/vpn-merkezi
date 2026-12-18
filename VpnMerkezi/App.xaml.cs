@@ -55,6 +55,9 @@ public partial class App : Application
         Manager.Confirm = msg =>
             MessageBox.Show(msg, "VPN Merkezi", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 
+        OpenConnect.OpenConnectConnector.AskToken = (p, msg) =>
+            Dispatcher.InvokeAsync(() => TokenWindow.Ask(_window, p.Name, msg)).Task;
+
         _tray = new TrayIcon(Manager, ShowMain, ExitApp);
         Manager.StateChanged += (p, s) =>
         {

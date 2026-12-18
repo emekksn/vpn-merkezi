@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
@@ -73,6 +73,14 @@ public sealed class VpnProfile : Observable
     [JsonIgnore] public string FavoriteGlyph => _favorite ? "" : "";
     public bool AutoSubmit { get; set; }
 
+    /// <summary>Forti bağlantı yöntemi: "OpenConnect" (varsayılan, FortiClient olmadan) ya da "" (FortiClient ile).</summary>
+    public string FortiMethod { get; set; } = "OpenConnect";
+    [JsonIgnore] public bool UsesOpenConnect => Kind == VpnKind.FortiClient && FortiMethod == "OpenConnect";
+    /// <summary>OpenConnect için sunucu adresi (host:port). Boşsa FortiClient'taki aynı adlı bağlantıdan okunur.</summary>
+    public string Gateway { get; set; } = "";
+    /// <summary>İlk bağlantıda görülen sunucu sertifikasının izi; sonraki bağlantılarda yalnızca bu kabul edilir.</summary>
+    public string ServerCert { get; set; } = "";
+
     string _note = "";
     /// <summary>Serbest not (ör. token hangi uygulamadan alınır). Şifre yazılmamalı: diske düz metin kaydedilir.</summary>
     public string Note { get => _note; set { if (Set(ref _note, value ?? "")) Raise(nameof(HasNote)); } }
@@ -145,6 +153,7 @@ public sealed class VpnProfile : Observable
         Name = o.Name; Kind = o.Kind; Target = o.Target; Username = o.Username;
         ExePath = o.ExePath; Arguments = o.Arguments; AutoFill = o.AutoFill; AutoSubmit = o.AutoSubmit;
         IsFavorite = o.IsFavorite; Note = o.Note;
+        FortiMethod = o.FortiMethod; Gateway = o.Gateway; ServerCert = o.ServerCert;
     }
 
     public VpnProfile Clone()
@@ -163,6 +172,8 @@ public sealed class AppSettings
     public int ClipboardSeconds { get; set; } = 30;
     /// <summary>"System", "Light" ya da "Dark"</summary>
     public string Theme { get; set; } = "System";
+    /// <summary>Var olan Forti bağlantıları bir kez OpenConnect yöntemine geçirildi mi (sonra kullanıcının seçimine dokunulmaz)</summary>
+    public bool FortiOpenConnectMigrated { get; set; }
     /// <summary>Ana ekranda kullanıcının açtığı/kapattığı gruplar (tür adı → açık mı)</summary>
     public System.Collections.Generic.Dictionary<string, bool> Groups { get; set; } = new();
 }
