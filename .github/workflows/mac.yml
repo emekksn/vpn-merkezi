@@ -1,0 +1,53 @@
+# VPN Merkezi — macOS sürümü (deneme). Apple geliştirici hesabı olmadığı için imzasızdır (yalnızca "ad-hoc" imza).
+name: Mac sürümü
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['VpnMerkezi.Mac/**', 'VpnMerkezi/Models/**', '.github/workflows/mac.yml']
+
+jobs:
+  build:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Derle
+        run: dotnet publish VpnMerkezi.Mac/VpnMerkezi.Mac.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:DebugType=none -o out
+
+      - name: .app paketi
+        run: |
+          set -e
+          VER=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' VpnMerkezi.Mac/VpnMerkezi.Mac.csproj)
+          APP="VPN Merkezi.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp -R out/. "$APP/Contents/MacOS/"
+          sed "s/__VERSION__/$VER/g" VpnMerkezi.Mac/packaging/Info.plist > "$APP/Contents/Info.plist"
+          # Simge
+          mkdir icon.iconset
+          for s in 16 32 64 128 256 512; do
+            sips -z $s $s VpnMerkezi.Mac/Assets/logo.png --out icon.iconset/icon_${s}x${s}.png >/dev/null
+          done
+          cp icon.iconset/icon_32x32.png icon.iconset/icon_16x16@2x.png
+          cp icon.iconset/icon_64x64.png icon.iconset/icon_32x32@2x.png
+          cp icon.iconset/icon_256x256.png icon.iconset/icon_128x128@2x.png
+          cp icon.iconset/icon_512x512.png icon.iconset/icon_256x256@2x.png
+          rm icon.iconset/icon_64x64.png
+          iconutil -c icns icon.iconset -o "$APP/Contents/Resources/VpnMerkezi.icns"
+          chmod +x "$APP/Contents/MacOS/VpnMerkezi"
+          # Ad-hoc imza (Apple Silicon'da çalışması için gerekli; Apple hesabı istemez)
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "VpnMerkezi-mac-${{ matrix.rid == 'osx-arm64' && 'apple-silicon' || 'intel' }}-$VER.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VpnMerkezi-mac-${{ matrix.rid }}
+          path: VpnMerkezi-mac-*.zip

@@ -1,0 +1,31 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- VPN Merkezi — macOS sürümü (Avalonia). Windows sürümüne dokunmaz; profil modelini onunla paylaşır. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>VpnMerkezi</AssemblyName>
+    <RootNamespace>VpnMerkezi.Mac</RootNamespace>
+    <Product>VPN Merkezi</Product>
+    <Version>0.1.0</Version>
+    <Authors>Emek Kişin</Authors>
+    <Copyright>© 2026 Emek Kişin</Copyright>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Ortak model (Windows sürümüyle aynı dosya) -->
+    <Compile Include="..\VpnMerkezi\Models\VpnProfile.cs" Link="Shared\VpnProfile.cs" />
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+</Project>
