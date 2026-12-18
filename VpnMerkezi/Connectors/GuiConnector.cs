@@ -94,11 +94,9 @@ public sealed class GuiConnector : IVpnConnector
     async Task<string?> ConnectFortiTunnelAsync(VpnProfile p, string exe, string? password)
     {
         if (Net.Snapshot().Any(n => n.Description.Contains("Fortinet", StringComparison.OrdinalIgnoreCase) && n.Up && n.HasIPv4))
-        {
-            ClientLauncher.LaunchOrActivate(exe, p.Arguments, ClientLauncher.TitleHint(_kind));
+            // Çözüm 3: FortiClient penceresi öne getirilmez, yalnızca uyarı
             throw new InvalidOperationException(
-                "FortiClient şu an başka bir bağlantıda. Önce FortiClient penceresinden Disconnect'e basın, sonra tekrar deneyin.");
-        }
+                "FortiClient şu an başka bir müşteriye bağlı. Önce o bağlantıda Kes'e basın, sonra tekrar deneyin.");
 
         // Arka planda bağlan: FortiClient'ın kendi modülüyle, şifre yazmadan, tıklamadan (ilk çalışan sürümle aynı).
         if (!string.IsNullOrEmpty(password) && FortiDirect.Available)
@@ -108,6 +106,19 @@ public sealed class GuiConnector : IVpnConnector
                 // FortiClient kapalıysa ilk istek servisleri başlatır ama yeni kalkan FortiVPN o isteği "hazır değilim" deyip
                 // şifreyi almadan bırakıyor. Servisler kalktıktan sonra aynı arka plan komutunu bir kez daha gönder.
                 bool wasRunning = FortiServicesUp();
+                // Çözüm 2 (kapalıyken): bağlanma isteği göndermeden yalnızca durum sorarak servisleri uyandır
+                if (!wasRunning)
+                {
+                    try { await FortiDirect.PingAsync(); } catch { }
+                    for (int i = 0; i < 60 && !FortiServicesUp(); i++) await Task.Delay(250);
+                    wasRunning = FortiServicesUp(); // uyandıysa artık tek istek yeterli
+                }
+                // Çözüm 1: FortiVPN 13 sn'den yeni açıldıysa şifre kaybolup pencere açılıyor; süre dolana dek bekle
+                if (FortiVpnStartedAt() is DateTime started)
+                {
+                    var wait = started.AddSeconds(13) - DateTime.Now;
+                    if (wait > TimeSpan.Zero && wait < TimeSpan.FromSeconds(20)) await Task.Delay(wait);
+                }
                 var (res, _) = await FortiDirect.ConnectAsync(p.Target, p.Username, password, FortiAdapterUp,
                     TimeSpan.FromSeconds(wasRunning ? 25 : 12));
                 if (res != FortiDirect.Result.Connected && !FortiAdapterUp() && !FortiDirect.Cancelled)

@@ -35,7 +35,7 @@ public static class FortiDirect
             if (!user) { try { user = gm.getVPNUserName(req.name) || ''; } catch (e) {} }
             let idx = 0; try { idx = gm.getVpnServerIndex(req.name) || 0; } catch (e) {}
             const conn = { connection_name: req.name, connection_type: 'ssl', redundant_server_index: idx,
-                           password: req.pass || '', username: user, save_username: '1', save_password: '0',
+                           password: req.pass || '', username: user, save_username: '1', save_password: '1',
                            always_up: '0', auto_connect: '0' };
             req.pass = '';
             const r = gm.ConnectTunnel(JSON.stringify(conn));
@@ -177,6 +177,10 @@ public static class FortiDirect
         if (result != Result.Connected && detail.Contains("token", StringComparison.OrdinalIgnoreCase)) result = Result.NeedsInput;
         return (result, detail);
     }
+
+    /// <summary>Yalnızca durum sorar (bağlanma isteği göndermez). FortiClient servislerini uyandırmak için.</summary>
+    public static Task PingAsync() =>
+        Run(new { cmd = "state" }, el => el.TryGetProperty("ok", out _), TimeSpan.FromSeconds(10));
 
     public static Task DisconnectAsync() =>
         Run(new { cmd = "disconnect" }, el => el.TryGetProperty("ok", out _), TimeSpan.FromSeconds(15));
