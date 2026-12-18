@@ -24,7 +24,7 @@ public sealed class OcService : ServiceBase
     public const string ServiceName_ = "VpnMerkeziOC";
     public const string PipeName = "VpnMerkezi.OpenConnect";
     /// <summary>Uygulama ile servis arasındaki konuşma biçiminin sürümü. Değişirse servis yeniden kurulur.</summary>
-    public const string Proto = "5";
+    public const string Proto = "6";
 
     sealed class Session
     {
@@ -246,7 +246,9 @@ public sealed class OcService : ServiceBase
 public static class OcInstaller
 {
     public static string HelperDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VpnMerkezi");
-    public static string HelperExe => Path.Combine(HelperDir, "VpnMerkeziHelper.exe");
+    /// <summary>Uygulamanın tam kopyası (kurulu sürüm çok dosyalıdır: exe tek başına çalışmaz)</summary>
+    public static string AppDir => Path.Combine(HelperDir, "app");
+    public static string HelperExe => Path.Combine(AppDir, Path.GetFileName(Environment.ProcessPath!));
 
     public static int Install(string userSid)
     {
@@ -256,23 +258,24 @@ public static class OcInstaller
             Sc("stop", OcService.ServiceName_);
             for (int i = 0; i < 30 && ServiceState() is not (null or ServiceControllerStatus.Stopped); i++) Thread.Sleep(500);
 
-            Directory.CreateDirectory(HelperDir);
+            // Uygulama klasörünün tamamını kopyala (çalışma kütüphaneleri ve OpenConnect dosyaları dahil).
+            // Kullanıcının yazabildiği klasörden değil, yalnızca yöneticinin yazabildiği Program Files'tan çalışır.
+            string src = Path.GetDirectoryName(Environment.ProcessPath!)!;
             for (int i = 0; ; i++)
             {
-                try { File.Copy(Environment.ProcessPath!, HelperExe, true); break; }
+                try
+                {
+                    if (Directory.Exists(AppDir)) Directory.Delete(AppDir, true);
+                    CopyDir(src, AppDir);
+                    break;
+                }
                 catch when (i < 20) { Thread.Sleep(500); }
             }
-
-            // Uygulamayla gelen OpenConnect dosyalarını da yardımcının yanına koy
-            string rt = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!, "openconnect");
-            if (File.Exists(Path.Combine(rt, "libopenconnect-5.dll")))
-            {
-                string dst = Path.Combine(HelperDir, "openconnect");
-                Directory.CreateDirectory(dst);
-                foreach (var f in Directory.GetFiles(rt))
-                    File.Copy(f, Path.Combine(dst, Path.GetFileName(f)), true);
-                try { File.Copy(Path.Combine(rt, "wintun.dll"), Path.Combine(HelperDir, "wintun.dll"), true); } catch { }
-            }
+            try { File.Copy(Path.Combine(AppDir, "openconnect", "wintun.dll"), Path.Combine(AppDir, "wintun.dll"), true); } catch { }
+            // Önceki sürümün tek dosyalık kopyasını temizle
+            foreach (var old in new[] { "VpnMerkeziHelper.exe", "wintun.dll" })
+                try { File.Delete(Path.Combine(HelperDir, old)); } catch { }
+            try { Directory.Delete(Path.Combine(HelperDir, "openconnect"), true); } catch { }
 
             string bin = $"\"{HelperExe}\" --oc-service {userSid}";
             if (ServiceState() == null)
@@ -284,6 +287,13 @@ public static class OcInstaller
             return 0;
         }
         catch { return 1; }
+    }
+
+    static void CopyDir(string src, string dst)
+    {
+        Directory.CreateDirectory(dst);
+        foreach (var f in Directory.GetFiles(src)) File.Copy(f, Path.Combine(dst, Path.GetFileName(f)), true);
+        foreach (var d in Directory.GetDirectories(src)) CopyDir(d, Path.Combine(dst, Path.GetFileName(d)));
     }
 
     public static ServiceControllerStatus? ServiceState()

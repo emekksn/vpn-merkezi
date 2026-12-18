@@ -51,6 +51,17 @@ public partial class ProfileEditorWindow : Window
             : "Şifre, Windows Kimlik Bilgisi Yöneticisi'nde şifrelenmiş olarak saklanır.";
         DeletePwdBox.Visibility = _hadPassword ? Visibility.Visible : Visibility.Collapsed;
 
+        // Ekrana sığsın: en fazla çalışma alanı kadar uzun (kalanı kaydırılır)
+        MaxHeight = SystemParameters.WorkArea.Height - 16;
+        SourceInitialized += (_, _) => MaxHeight = SystemParameters.WorkArea.Height - 16;
+        Loaded += (_, _) =>
+        {
+            // Pencere ekranın altından taşmasın
+            var wa = SystemParameters.WorkArea;
+            if (Top + ActualHeight > wa.Bottom) Top = Math.Max(wa.Top, wa.Bottom - ActualHeight);
+            if (Top < wa.Top) Top = wa.Top;
+        };
+
         _ready = true;
         ApplyKind();
         Loaded += (_, _) => NameBox.Focus();

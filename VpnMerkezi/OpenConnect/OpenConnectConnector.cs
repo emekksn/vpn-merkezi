@@ -57,7 +57,8 @@ public static class OcClient
             if (await ReadyAsync()) return;
             await Task.Delay(500);
         }
-        throw new InvalidOperationException("OpenConnect yardımcı servisi başlatılamadı.");
+        throw new InvalidOperationException(
+            "OpenConnect yardımcı servisi başlatılamadı. Ayrıntılar: C:\\ProgramData\\VpnMerkezi\\openconnect.log");
     }
 
     static string[] _cache = Array.Empty<string>();
