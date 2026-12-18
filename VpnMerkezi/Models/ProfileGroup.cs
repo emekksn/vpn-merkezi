@@ -51,9 +51,14 @@ public sealed class ProfileGroup : Observable
         VpnKind.FortiClient => "F",
         VpnKind.GlobalProtect => "G",
         VpnKind.BigIp => "F5",
+        VpnKind.OpenVpn => "O",
         VpnKind.WindowsBuiltIn => "Win",
         _ => "•",
     };
+
+    /// <summary>Programın gerçek simgesi (kuruluysa). Yoksa renkli harf rozeti gösterilir.</summary>
+    public System.Windows.Media.ImageSource? Logo => _badge == null ? Services.AppIcons.For(Kind) : null;
+    public bool HasLogo => Logo != null;
 
     public string BadgeColor => _color ?? Kind switch
     {
@@ -62,6 +67,7 @@ public sealed class ProfileGroup : Observable
         VpnKind.FortiClient => "#EA580C",
         VpnKind.GlobalProtect => "#0891B2",
         VpnKind.BigIp => "#7C3AED",
+        VpnKind.OpenVpn => "#EA7E20",
         VpnKind.WindowsBuiltIn => "#0369A1",
         _ => "#64748B",
     };

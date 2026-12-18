@@ -70,6 +70,8 @@ public static class KnownPaths
     }
     public static string GlobalProtectExe => Path.Combine(PF, "Palo Alto Networks", "GlobalProtect", "PanGPA.exe");
     public static string F5Cli => Path.Combine(PF86, "F5 VPN", "f5fpc.exe");
+    public static string OpenVpnGui => Path.Combine(PF, "OpenVPN", "bin", "openvpn-gui.exe");
+    public static string OpenVpnConfigDir => Path.Combine(PF, "OpenVPN", "config");
     public static string RasDial => Path.Combine(Environment.SystemDirectory, "rasdial.exe");
 
     public static string SophosCli

@@ -1,4 +1,5 @@
 ﻿<Window x:Class="VpnMerkezi.SettingsWindow"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Ayarlar" Width="500" SizeToContent="Height" ResizeMode="NoResize"

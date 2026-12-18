@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using VpnMerkezi.Connectors;
 using VpnMerkezi.Models;
@@ -20,6 +21,7 @@ public sealed class VpnManager
         [VpnKind.FortiClient] = new GuiConnector(VpnKind.FortiClient),
         [VpnKind.GlobalProtect] = new GuiConnector(VpnKind.GlobalProtect),
         [VpnKind.Custom] = new GuiConnector(VpnKind.Custom),
+        [VpnKind.OpenVpn] = new OpenVpnConnector(),
     };
 
     bool _refreshing;
@@ -70,7 +72,7 @@ public sealed class VpnManager
 
     public async Task RefreshAsync()
     {
-        if (_refreshing) return;
+        if (_refreshing) { _again = true; return; } // bitince bir kez daha çalışsın (sonucu kaçırma)
         _refreshing = true;
         try
         {
@@ -102,10 +104,37 @@ public sealed class VpnManager
             _refreshing = false;
             Refreshed?.Invoke();
         }
+        if (_again) { _again = false; await RefreshAsync(); }
+    }
+    bool _again;
+
+    /// <summary>Bağlan/Kes sonrası: durum değişene dek yarım saniyede bir yenile (en çok <paramref name="seconds"/> sn).</summary>
+    async Task WatchAsync(VpnProfile p, VpnState from, int seconds)
+    {
+        for (int i = 0; i < seconds * 2; i++)
+        {
+            await RefreshAsync();
+            if (p.State != from && p.State != VpnState.Connecting && p.State != VpnState.Unknown) return;
+            await Task.Delay(500);
+        }
     }
 
     public Task ToggleAsync(VpnProfile p, IntPtr ownerHwnd) =>
-        p.State == VpnState.Connected ? DisconnectAsync(p) : ConnectAsync(p, ownerHwnd);
+        p.IsBusy ? CancelAsync(p)
+        : p.State == VpnState.Connected ? DisconnectAsync(p) : ConnectAsync(p, ownerHwnd);
+
+    readonly Dictionary<string, CancellationTokenSource> _ops = new();
+
+    /// <summary>Süren bağlanma işlemini durdurur (Forti'de FortiClient'a da iptal gönderilir).</summary>
+    public async Task CancelAsync(VpnProfile p)
+    {
+        if (_ops.TryGetValue(p.Id, out var cts)) cts.Cancel();
+        if (p.Kind == VpnKind.FortiClient)
+        {
+            try { await Connectors.FortiDirect.CancelAsync(); } catch { }
+        }
+        Info?.Invoke(p, $"{p.DisplayName}: bağlanma iptal edildi.");
+    }
 
     /// <summary>Kayıtlı şifreyi (gerekirse Windows Hello onayıyla) okur. Onay verilmezse null.</summary>
     public async Task<(bool Ok, string? Password)> GetPasswordAsync(VpnProfile p, IntPtr ownerHwnd)
@@ -140,10 +169,29 @@ public sealed class VpnManager
 
         p.IsBusy = true;
         p.State = VpnState.Connecting;
+        bool started = false;
+        using var cts = new CancellationTokenSource();
+        _ops[p.Id] = cts;
         try
         {
-            string? msg = await For(p).ConnectAsync(p, password, Settings);
-            if (!string.IsNullOrEmpty(msg)) Info?.Invoke(p, msg);
+            // İptal'e basılırsa beklemeyi hemen bırak (arkadaki işlem kendi kendine sonlanır)
+            var work = For(p).ConnectAsync(p, password, Settings);
+            var done = await Task.WhenAny(work, Task.Delay(Timeout.Infinite, cts.Token));
+            if (done != work)
+            {
+                _ = work.ContinueWith(t => _ = t.Exception, TaskScheduler.Default); // sonradan gelen hatayı yut
+                p.State = VpnState.Disconnected;
+            }
+            else
+            {
+                string? msg = await work;
+                if (cts.IsCancellationRequested) p.State = VpnState.Disconnected;
+                else
+                {
+                    if (!string.IsNullOrEmpty(msg)) Info?.Invoke(p, msg);
+                    started = true;
+                }
+            }
         }
         catch (OperationCanceledException ex)
         {
@@ -158,9 +206,12 @@ public sealed class VpnManager
         finally
         {
             password = null;
+            _ops.Remove(p.Id);
             p.IsBusy = false;
         }
-        await RefreshAsync();
+        // Bağlantı birkaç saniye sonra (ör. token girildikten sonra) kurulabilir: hemen yakalamak için sık denetle
+        if (started) await WatchAsync(p, VpnState.Disconnected, 60);
+        else await RefreshAsync();
     }
 
     public async Task DisconnectAsync(VpnProfile p)
@@ -194,7 +245,7 @@ public sealed class VpnManager
         catch (OperationCanceledException ex) { Info?.Invoke(p, ex.Message); }
         catch (Exception ex) { Error?.Invoke(p, ex.Message); }
         finally { p.IsBusy = false; }
-        await RefreshAsync();
+        await WatchAsync(p, VpnState.Connected, 15);
     }
 }
 
@@ -237,6 +288,12 @@ public static class Discovery
                 found.Add(new VpnProfile { Kind = VpnKind.FortiClient, Target = t.Name, Name = "Forti · " + t.Name });
         if (File.Exists(KnownPaths.FortiExe) && forti.Count == 0 && !KindExists(VpnKind.FortiClient))
             found.Add(new VpnProfile { Kind = VpnKind.FortiClient, Name = "FortiClient VPN" });
+
+        // OpenVPN GUI: her .ovpn profili ayrı satır
+        if (File.Exists(KnownPaths.OpenVpnGui))
+            foreach (var c in OpenVpnConnector.ListConfigs())
+                if (!Exists(VpnKind.OpenVpn, c))
+                    found.Add(new VpnProfile { Kind = VpnKind.OpenVpn, Target = c, Name = "OpenVPN · " + c });
 
         if (File.Exists(KnownPaths.GlobalProtectExe) && !KindExists(VpnKind.GlobalProtect))
             found.Add(new VpnProfile { Kind = VpnKind.GlobalProtect, Name = "GlobalProtect" });

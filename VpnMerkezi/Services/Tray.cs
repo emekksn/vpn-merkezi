@@ -95,8 +95,8 @@ public sealed class TrayIcon : IDisposable
             var item = new ToolStripMenuItem($"{p.Name}   —   {p.StateText}")
             {
                 Checked = p.State == VpnState.Connected,
-                Enabled = p.IsIdle,
-                ToolTipText = p.State == VpnState.Connected ? "Tıklayınca bağlantıyı keser" : "Tıklayınca bağlanır",
+                ToolTipText = p.IsBusy ? "Tıklayınca işlemi iptal eder"
+                    : p.State == VpnState.Connected ? "Tıklayınca bağlantıyı keser" : "Tıklayınca bağlanır",
             };
             item.Click += async (_, _) => await _m.ToggleAsync(p, IntPtr.Zero);
             items.Add(item);

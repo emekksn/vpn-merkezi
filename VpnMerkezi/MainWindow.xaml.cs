@@ -264,6 +264,13 @@ public partial class MainWindow : Window
         SetStatus($"{p.Name}: kullanıcı adı kopyalandı.");
     }
 
+    void CopyNote_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProfileOf(sender) is not { HasNote: true } p) return;
+        Clipboard.SetText(p.Note);
+        SetStatus($"{p.DisplayName}: not kopyalandı.");
+    }
+
     void Edit_Click(object sender, RoutedEventArgs e)
     {
         if (ProfileOf(sender) is not { } p) return;

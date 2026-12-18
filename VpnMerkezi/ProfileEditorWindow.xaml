@@ -1,4 +1,5 @@
 <Window x:Class="VpnMerkezi.ProfileEditorWindow"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Bağlantı" Width="540" SizeToContent="Height" ResizeMode="NoResize"
@@ -39,6 +40,13 @@
             <TextBlock x:Name="PwdHint" FontSize="12" Opacity="0.65" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <CheckBox x:Name="DeletePwdBox" Content="Kayıtlı şifreyi sil" Margin="0,6,0,0"/>
         </StackPanel>
+
+        <!-- Not: token uygulaması, kimden alınır vb. -->
+        <TextBlock Text="Not (isteğe bağlı)" Margin="0,12,0,4"/>
+        <TextBox x:Name="NoteBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="140"
+                 VerticalScrollBarVisibility="Auto"/>
+        <TextBlock FontSize="12" Opacity="0.65" TextWrapping="Wrap" Margin="0,4,0,0"
+                   Text="Örn. token hangi uygulamadan alınır, kime sorulur. Buraya şifre yazmayın; not şifrelenmeden saklanır."/>
 
         <StackPanel x:Name="FillPanel" Margin="0,14,0,0">
             <CheckBox x:Name="AutoFillBox" Content="Program açılınca kullanıcı adı ve şifreyi otomatik doldurmayı dene"/>

@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace VpnMerkezi.Models;
 
-public enum VpnKind { WireGuard, Sophos, FortiClient, GlobalProtect, BigIp, WindowsBuiltIn, Custom }
+public enum VpnKind { WireGuard, Sophos, FortiClient, GlobalProtect, BigIp, WindowsBuiltIn, Custom, OpenVpn }
 
 public enum VpnState { Unknown, Disconnected, Connecting, Connected }
 
@@ -73,6 +73,11 @@ public sealed class VpnProfile : Observable
     [JsonIgnore] public string FavoriteGlyph => _favorite ? "" : "";
     public bool AutoSubmit { get; set; }
 
+    string _note = "";
+    /// <summary>Serbest not (ör. token hangi uygulamadan alınır). Şifre yazılmamalı: diske düz metin kaydedilir.</summary>
+    public string Note { get => _note; set { if (Set(ref _note, value ?? "")) Raise(nameof(HasNote)); } }
+    [JsonIgnore] public bool HasNote => _note.Trim().Length > 0;
+
     // ---- Çalışma anı durumu (diske yazılmaz) ----
 
     [JsonIgnore]
@@ -94,7 +99,7 @@ public sealed class VpnProfile : Observable
     public bool IsBusy
     {
         get => _busy;
-        set { if (Set(ref _busy, value)) { Raise(nameof(IsIdle)); Raise(nameof(StateText)); } }
+        set { if (Set(ref _busy, value)) { Raise(nameof(IsIdle)); Raise(nameof(StateText)); Raise(nameof(ActionText)); } }
     }
 
     [JsonIgnore] public bool IsIdle => !_busy;
@@ -120,7 +125,8 @@ public sealed class VpnProfile : Observable
         _ => "Durum bilinmiyor",
     };
 
-    [JsonIgnore] public string ActionText => _state == VpnState.Connected ? "Kes" : "Bağlan";
+    /// <summary>İşlem sürerken "İptal" (bağlanmayı durdurur), değilse Kes / Bağlan.</summary>
+    [JsonIgnore] public string ActionText => _busy ? "İptal" : _state == VpnState.Connected ? "Kes" : "Bağlan";
 
     public static string LabelOf(VpnKind k) => k switch
     {
@@ -130,6 +136,7 @@ public sealed class VpnProfile : Observable
         VpnKind.GlobalProtect => "GlobalProtect",
         VpnKind.BigIp => "BIG-IP Edge (F5)",
         VpnKind.WindowsBuiltIn => "Windows VPN",
+        VpnKind.OpenVpn => "OpenVPN",
         _ => "Diğer program",
     };
 
@@ -137,7 +144,7 @@ public sealed class VpnProfile : Observable
     {
         Name = o.Name; Kind = o.Kind; Target = o.Target; Username = o.Username;
         ExePath = o.ExePath; Arguments = o.Arguments; AutoFill = o.AutoFill; AutoSubmit = o.AutoSubmit;
-        IsFavorite = o.IsFavorite;
+        IsFavorite = o.IsFavorite; Note = o.Note;
     }
 
     public VpnProfile Clone()

@@ -25,6 +25,7 @@ public partial class ProfileEditorWindow : Window
         Title = HeaderText.Text;
 
         KindBox.ItemsSource = Enum.GetValues<VpnKind>()
+            .OrderBy(k => k == VpnKind.Custom) // "Diğer program" en sonda
             .Select(k => new KeyValuePair<VpnKind, string>(k, VpnProfile.LabelOf(k))).ToList();
         KindBox.SelectedValue = profile.Kind;
 
@@ -35,6 +36,7 @@ public partial class ProfileEditorWindow : Window
         UserBox.Text = profile.Username;
         AutoFillBox.IsChecked = profile.AutoFill;
         AutoSubmitBox.IsChecked = profile.AutoSubmit;
+        NoteBox.Text = profile.Note;
 
         PwdHint.Text = _hadPassword
             ? "Şifre kayıtlı. Değiştirmek istemiyorsanız boş bırakın."
@@ -58,7 +60,7 @@ public partial class ProfileEditorWindow : Window
         var k = Kind;
         static Visibility V(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
 
-        CredPanel.Visibility = V(k != VpnKind.WireGuard);
+        CredPanel.Visibility = V(k is not (VpnKind.WireGuard or VpnKind.OpenVpn));
         FillPanel.Visibility = V(k is VpnKind.FortiClient or VpnKind.GlobalProtect or VpnKind.Custom);
         ExePanel.Visibility = V(k == VpnKind.Custom);
         BrowseTargetBtn.Visibility = V(k == VpnKind.WireGuard);
@@ -77,6 +79,9 @@ public partial class ProfileEditorWindow : Window
             VpnKind.BigIp => ("Sunucu adresi",
                 "Örn. vpn.ornek.com. Kullanıcı adı ve şifre kaydedilirse F5'in kendi aracıyla otomatik bağlanılır; " +
                 "ek doğrulama (MFA) istenirse F5 penceresi açılır."),
+            VpnKind.OpenVpn => ("OpenVPN profili",
+                "OpenVPN GUI'deki profil adı (.ovpn dosyasının adı). Kullanıcı adı / şifreyi OpenVPN kendi penceresinde sorar; " +
+                "orada \"şifreyi kaydet\" seçerseniz sonraki bağlantılar tek tıkla olur."),
             VpnKind.WindowsBuiltIn => ("Windows VPN bağlantısının adı",
                 "Ayarlar > Ağ ve İnternet > VPN'deki adı. Kullanıcı adı boşsa Windows'un kayıtlı bilgileri kullanılır."),
             _ => ("Durum için ağ bağdaştırıcısı (isteğe bağlı)",
@@ -90,6 +95,7 @@ public partial class ProfileEditorWindow : Window
             VpnKind.WireGuard => Discovery.WireGuardTunnels(),
             VpnKind.BigIp => BigIpConnector.ListHosts(),
             VpnKind.WindowsBuiltIn => WindowsVpnConnector.ListEntries(),
+            VpnKind.OpenVpn => OpenVpnConnector.ListConfigs(),
             _ => new List<string>(),
         };
         if (k != Kind) return; // bu arada tür değişti
@@ -114,7 +120,7 @@ public partial class ProfileEditorWindow : Window
         var k = Kind;
         string target = TargetBox.Text.Trim();
 
-        if (k is VpnKind.WireGuard or VpnKind.Sophos or VpnKind.BigIp or VpnKind.WindowsBuiltIn && target.Length == 0)
+        if (k is VpnKind.WireGuard or VpnKind.Sophos or VpnKind.BigIp or VpnKind.WindowsBuiltIn or VpnKind.OpenVpn && target.Length == 0)
         {
             MessageBox.Show(this, $"Lütfen '{TargetLabel.Text}' alanını doldurun.", Title);
             return;
@@ -136,6 +142,7 @@ public partial class ProfileEditorWindow : Window
         _p.Username = k == VpnKind.WireGuard ? "" : UserBox.Text.Trim();
         _p.AutoFill = AutoFillBox.IsChecked == true;
         _p.AutoSubmit = AutoSubmitBox.IsChecked == true;
+        _p.Note = NoteBox.Text.Trim();
 
         try
         {

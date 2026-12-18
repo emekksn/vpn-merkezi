@@ -1,4 +1,5 @@
 ﻿<Window x:Class="VpnMerkezi.MainWindow"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="VPN Merkezi" Width="640" Height="640" MinWidth="540" MinHeight="420"
@@ -84,6 +85,7 @@
 
         <!-- Grup başlığı: düz, tam genişlik, tıklanabilir -->
         <Style x:Key="GroupHeader" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -104,6 +106,7 @@
 
         <!-- Sekme düğmesi (hap) -->
         <Style x:Key="TabPill" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
             <Setter Property="Margin" Value="0,0,8,0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FontSize" Value="13"/>
@@ -158,10 +161,22 @@
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding DisplayName}" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding DisplayName}" FontSize="14" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                             <TextBlock Text="&#xE192;" FontFamily="{StaticResource IconFont}" FontSize="11"
                                        Opacity="0.5" Margin="8,3,0,0" ToolTip="Şifre kayıtlı"
                                        Visibility="{Binding HasPassword, Converter={StaticResource BoolToVis}}"/>
+                            <!-- Not simgesi: üzerine gelince not görünür -->
+                            <TextBlock Text="&#xE70B;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                       Foreground="#0EA5E9" Margin="8,2,0,0" ToolTipService.InitialShowDelay="150"
+                                       ToolTipService.ShowDuration="60000"
+                                       Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}">
+                                <TextBlock.ToolTip>
+                                    <ToolTip MaxWidth="360">
+                                        <TextBlock Text="{Binding Note}" TextWrapping="Wrap"/>
+                                    </ToolTip>
+                                </TextBlock.ToolTip>
+                            </TextBlock>
                         </StackPanel>
                         <TextBlock Text="{Binding Detail}" Style="{StaticResource DetailText}"/>
                     </StackPanel>
@@ -190,7 +205,7 @@
                             </Button.Style>
                         </Button>
                         <Button Content="{Binding ActionText}" MinWidth="72" Height="30" Margin="0,0,4,0"
-                                IsEnabled="{Binding IsIdle}" Click="Toggle_Click"/>
+                                Click="Toggle_Click"/>
                         <Button Style="{StaticResource IconButton}" Content="&#xE712;" Height="30"
                                 Click="More_Click" ToolTip="Diğer işlemler">
                             <Button.ContextMenu>
@@ -198,6 +213,8 @@
                                     <MenuItem Header="Şifreyi panoya kopyala" Click="CopyPassword_Click"
                                               Visibility="{Binding HasPassword, Converter={StaticResource BoolToVis}}"/>
                                     <MenuItem Header="Kullanıcı adını kopyala" Click="CopyUser_Click"/>
+                                    <MenuItem Header="Notu kopyala" Click="CopyNote_Click"
+                                              Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}"/>
                                     <Separator/>
                                     <MenuItem Header="Düzenle…" Click="Edit_Click"/>
                                     <MenuItem Header="Sil" Click="Delete_Click"/>
@@ -335,11 +352,24 @@
                                                 ToolTip="Açmak / kapatmak için tıklayın">
                                             <DockPanel LastChildFill="True">
                                                 <!-- Renkli tür rozeti -->
-                                                <Border DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="8" Margin="0,0,12,0"
-                                                        Background="{Binding BadgeColor}" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Badge}" Foreground="White" FontWeight="Bold" FontSize="12"
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                </Border>
+                                                <Grid DockPanel.Dock="Left" Width="30" Height="30" Margin="0,0,12,0" VerticalAlignment="Center">
+                                                    <!-- Programın gerçek simgesi (kuruluysa) -->
+                                                    <Image Source="{Binding Logo}" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality"
+                                                           Visibility="{Binding HasLogo, Converter={StaticResource BoolToVis}}"/>
+                                                    <Border CornerRadius="8" Background="{Binding BadgeColor}">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasLogo}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding Badge}" Foreground="White" FontWeight="Bold" FontSize="12"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </Grid>
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Chevron}" FontFamily="{StaticResource IconFont}"
                                                            FontSize="12" Opacity="0.6" VerticalAlignment="Center" Margin="12,0,2,0"/>
                                                 <!-- Bağlıysa yeşil, değilse sayı -->
@@ -370,7 +400,7 @@
                                                     </TextBlock>
                                                 </Border>
                                                 <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
-                                                           TextTrimming="CharacterEllipsis"/>
+                                                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                                             </DockPanel>
                                         </Button>
                                         <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource RowTemplate}"

@@ -100,6 +100,42 @@ public sealed class GuiConnector : IVpnConnector
                 "FortiClient şu an başka bir bağlantıda. Önce FortiClient penceresinden Disconnect'e basın, sonra tekrar deneyin.");
         }
 
+        // Arka planda bağlan: FortiClient'ın kendi modülüyle, şifre yazmadan, tıklamadan (ilk çalışan sürümle aynı).
+        if (!string.IsNullOrEmpty(password) && FortiDirect.Available)
+        {
+            try
+            {
+                // FortiClient kapalıysa ilk istek servisleri başlatır ama yeni kalkan FortiVPN o isteği "hazır değilim" deyip
+                // şifreyi almadan bırakıyor. Servisler kalktıktan sonra aynı arka plan komutunu bir kez daha gönder.
+                bool wasRunning = FortiServicesUp();
+                var (res, _) = await FortiDirect.ConnectAsync(p.Target, p.Username, password, FortiAdapterUp,
+                    TimeSpan.FromSeconds(wasRunning ? 25 : 12));
+                if (res != FortiDirect.Result.Connected && !FortiAdapterUp() && !FortiDirect.Cancelled)
+                {
+                    for (int i = 0; i < 40 && !FortiServicesUp(); i++) await Task.Delay(250);
+                    await Task.Delay(2000);
+                    if (!FortiDirect.Cancelled)
+                        (res, _) = await FortiDirect.ConnectAsync(p.Target, p.Username, password, FortiAdapterUp, TimeSpan.FromSeconds(25));
+                }
+                if (res == FortiDirect.Result.Connected)
+                {
+                    ActiveFortiTunnel = p.Target;
+                    return $"FortiClient: {p.Target} bağlandı.";
+                }
+                if (FortiDirect.Cancelled) return null; // kullanıcı İptal'e bastı
+                // Hiçbir pencere açılmaz: kullanıcı ekranda bir şey görmeden bağlanmak istiyor
+                throw new InvalidOperationException(
+                    $"FortiClient: {p.Target} arka planda bağlanamadı. Şifreyi (⋯ → Düzenle) kontrol edip tekrar deneyin; " +
+                    "bu bağlantı ek doğrulama (token) istiyorsa FortiClient'tan elle bağlanın.");
+            }
+            catch (InvalidOperationException) { throw; }
+            catch (Exception ex)
+            {
+                if (FortiDirect.Cancelled) return null;
+                throw new InvalidOperationException($"FortiClient: arka planda bağlanılamadı ({ex.Message}).");
+            }
+        }
+
         var (h, fresh) = await OpenFortiWindowAsync(exe);
         if (h == IntPtr.Zero)
             return "FortiClient penceresi açılamadı. Tepsideki FortiClient simgesine çift tıklayıp pencereyi açın, sonra tekrar Bağlan'a basın.";
@@ -112,9 +148,11 @@ public sealed class GuiConnector : IVpnConnector
         if (!ok) return "FortiClient penceresi öne getirilemedi; müşteriyi elle seçin.";
 
         ActiveFortiTunnel = p.Target;
-        return submit
+        // Bu yavaş yola yalnızca FortiClient çalışmıyorken düşülür: açık bırakılırsa sonraki bağlantılar pencere açmadan, anında olur
+        string tip = fresh ? " İpucu: FortiClient'ı kapatmayın, tepside açık kalsın; sonraki bağlantılar pencere açılmadan anında kurulur." : "";
+        return (submit
             ? $"FortiClient: {p.Target} seçildi, şifre girildi ve Connect'e basıldı. Ek doğrulama istenirse FortiClient penceresinden onaylayın."
-            : $"FortiClient: {p.Target} seçildi. Şifreyi yazıp Connect'e basın (şifreyi kaydetmek için ⋯ → Düzenle).";
+            : $"FortiClient: {p.Target} seçildi. Şifreyi yazıp Connect'e basın (şifreyi kaydetmek için ⋯ → Düzenle).") + tip;
     }
 
     /// <summary>
@@ -150,12 +188,197 @@ public sealed class GuiConnector : IVpnConnector
         return (IntPtr.Zero, false);
     }
 
+    /// <summary>
+    /// FortiClient arayüz programı çalışıyor mu (penceresi ekranda ya da tepsiye gizli olabilir).
+    /// Hızlı yol yalnızca bu durumda şifreyi bizden alıyor; FortiClient hiç çalışmıyorsa şifreyi pencereden istiyor.
+    /// </summary>
+    static bool FortiGuiRunning()
+    {
+        var ps = Process.GetProcessesByName("FortiClient");
+        foreach (var x in ps) x.Dispose();
+        return ps.Length > 0;
+    }
+
+    /// <summary>
+    /// FortiClient'ı açar, arayüzü tamamen yüklenene dek bekler (ekrandaki mavi başlık/küre), sonra pencereyi küçültür.
+    /// FortiClient açık kalır (kapatılırsa servisleri de kapanıyor).
+    /// </summary>
+    static async Task<bool> StartFortiAndWaitReadyAsync(string exe)
+    {
+        string hint = ClientLauncher.TitleHint(VpnKind.FortiClient)!;
+        IntPtr userWindow = GetForegroundWindow(); // iş bitince odağı buraya geri ver
+        Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" })?.Dispose();
+
+        // Pencere görünür görünmez ekran dışına taşı: FortiClient arkada yüklenmeye devam eder, öne çıkmaz
+        IntPtr h = IntPtr.Zero;
+        var place = new WINDOWPLACEMENT { length = Marshal.SizeOf<WINDOWPLACEMENT>() };
+        for (int i = 0; i < 600; i++) // en çok 60 sn
+        {
+            h = ClientLauncher.FindVisibleWindow(exe, hint);
+            if (h != IntPtr.Zero)
+            {
+                GetWindowPlacement(h, ref place);
+                SetWindowPos(h, IntPtr.Zero, -32000, -32000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                break;
+            }
+            await Task.Delay(100);
+        }
+        if (h == IntPtr.Zero) return false;
+        if (userWindow != IntPtr.Zero) SetForegroundWindow(userWindow);
+
+        try
+        {
+            // Arayüz yüklendi mi: pencerenin içeriğini bellekte çiz, mavi başlık ve küre görünüyor mu bak
+            bool ready = false;
+            for (int i = 0; i < 150 && !ready; i++) // en çok ~45 sn
+            {
+                await Task.Delay(300);
+                ready = FortiAutomation.IsReadyOffscreen(h);
+            }
+            if (!ready) return false;
+            for (int i = 0; i < 40 && !FortiServicesUp(); i++) await Task.Delay(250);
+            await Task.Delay(1500); // arayüz servise kaydını tamamlasın
+            return true;
+        }
+        finally
+        {
+            // Pencereyi eski yerine koyup simge durumunda bırak (kullanıcı açınca eski yerinde görünsün)
+            place.showCmd = 7; // SW_SHOWMINNOACTIVE
+            SetWindowPlacement(h, ref place);
+            if (userWindow != IntPtr.Zero) SetForegroundWindow(userWindow);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct RECTW { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct WINDOWPLACEMENT { public int length, flags, showCmd; public POINT ptMin, ptMax; public RECTW rcNormal; }
+    [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT p);
+    [DllImport("user32.dll")] static extern bool SetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT p);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    const uint SWP_NOSIZE = 0x1, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
+
+    static bool FortiServicesUp() =>
+        new[] { "FortiVPN", "FortiSSLVPNdaemon", "FortiTray" }.All(n =>
+        {
+            var ps = Process.GetProcessesByName(n);
+            foreach (var x in ps) x.Dispose();
+            return ps.Length > 0;
+        });
+
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+
+    /// <summary>
+    /// FortiClient tamamen kapalıyken bağlantıyı yürüten servisler (FortiVPN, SSLVPN, tepsi) çalışmıyor.
+    /// FortiClient'ı bir kez başlatıp servisler kalkınca penceresini hemen simge durumuna küçültür.
+    /// </summary>
+    /// <returns>Servisler bu çağrıda başlatıldıysa true.</returns>
+    static async Task<bool> EnsureFortiServicesAsync(string exe)
+    {
+        if (FortiServicesUp()) return false;
+        var started = DateTime.Now;
+        Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" })?.Dispose();
+        string hint = ClientLauncher.TitleHint(VpnKind.FortiClient)!;
+        bool minimized = false;
+        for (int i = 0; i < 120; i++) // en çok 60 sn
+        {
+            await Task.Delay(500);
+            if (!minimized)
+            {
+                IntPtr h = ClientLauncher.FindVisibleWindow(exe, hint);
+                if (h != IntPtr.Zero) { ShowWindow(h, 6 /* SW_MINIMIZE */); minimized = true; }
+            }
+            if (FortiServicesUp()) break;
+        }
+        // Servis süreçleri görünse de FortiVPN birkaç saniye "hazır değil" diyor; o sırada gelen istek bekletiliyor ve
+        // sonra şifreyi pencereden istiyor. FortiVPN'in SSL servisine bağlandığı anı kendi günlüğünden bekle.
+        // FortiVPN, FortiClient penceresi (servislerin yaşam süresi ona bağlı) tamamen yüklenmeden gelen isteği
+        // "uygulama hazır değil" diye bekletip şifreyi pencereden istiyor. Pencere açık kalsın (simge durumunda);
+        // pencerenin SSL katmanı yüklendiğini kendi günlüğüne yazana dek bekle, sonra kısa bir pay bırak.
+        for (int i = 0; i < 75 && !LogHasSince("FortiSslvpn has been initialized", started); i++) await Task.Delay(400); // en çok 30 sn
+        await Task.Delay(3000);
+        return true;
+    }
+
+    static bool LogHasSince(string text, DateTime since) => FortiLogHas(text, since);
+
+    /// <summary>FortiVPN günlüğünde, verilen andan sonra "Connected to SslvpnDaemon" satırı var mı.</summary>
+    /// <summary>FortiVPN'in en son ne zaman başladığı (kendi günlüğündeki "Starting FortiVPN" satırından).</summary>
+    static DateTime? FortiVpnStartedAt()
+    {
+        try
+        {
+            string dir = Path.Combine(Path.GetDirectoryName(KnownPaths.FortiExe) ?? "", "logs", "trace");
+            DateTime? last = null;
+            foreach (var f in Directory.GetFiles(dir, "FortiVPN_*.log"))
+            {
+                if (f.Contains("error", StringComparison.OrdinalIgnoreCase)) continue;
+                using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                fs.Seek(Math.Max(0, fs.Length - 256 * 1024), SeekOrigin.Begin);
+                using var sr = new StreamReader(fs);
+                foreach (var line in sr.ReadToEnd().Split('\n'))
+                    if (line.Contains("Starting FortiVPN") && line.Length > 25 &&
+                        DateTime.TryParse(line.Substring(1, 23), out var t) && (last == null || t > last))
+                        last = t;
+            }
+            return last;
+        }
+        catch { return null; }
+    }
+
+    static bool FortiVpnReady(DateTime since) => FortiLogHas("Connected to SslvpnDaemon", since);
+
+    static bool FortiLogHas(string text, DateTime since)
+    {
+        try
+        {
+            string dir = Path.Combine(Path.GetDirectoryName(KnownPaths.FortiExe) ?? "", "logs", "trace");
+            foreach (var f in Directory.GetFiles(dir, "fortivpn.exe_sslvpnlib_*.log"))
+            {
+                if (File.GetLastWriteTime(f) < since) continue;
+                using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                fs.Seek(Math.Max(0, fs.Length - 64 * 1024), SeekOrigin.Begin);
+                using var sr = new StreamReader(fs);
+                foreach (var line in sr.ReadToEnd().Split('\n'))
+                {
+                    if (!line.Contains(text)) continue;
+                    // [2026-12-18 12:36:37.4893481 UTC+03:00]
+                    if (line.Length > 25 && DateTime.TryParse(line.Substring(1, 23), out var t) && t >= since.AddSeconds(-1))
+                        return true;
+                }
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    static bool FortiAdapterUp() =>
+        Net.Snapshot().Any(n => n.Description.Contains("Fortinet", StringComparison.OrdinalIgnoreCase) && n.Up && n.HasIPv4);
+
     public async Task DisconnectAsync(VpnProfile p)
     {
         if (_kind != VpnKind.FortiClient)
             throw new NotSupportedException($"{p.KindLabel} bağlantısını kendi penceresinden kesin.");
 
         string exe = ResolveExe(p);
+
+        // Hızlı yol: pencere açmadan kes
+        if (FortiDirect.Available)
+        {
+            try
+            {
+                await FortiDirect.DisconnectAsync();
+                for (int i = 0; i < 20; i++)
+                {
+                    if (!FortiAdapterUp()) { _activeForti = null; return; }
+                    await Task.Delay(400);
+                }
+            }
+            catch { /* pencere yöntemine dön */ }
+        }
+
         var (h, fresh) = await OpenFortiWindowAsync(exe);
         if (h == IntPtr.Zero)
             throw new InvalidOperationException("FortiClient penceresi açılamadı. Tepsideki simgesinden açıp Disconnect'e basın.");
@@ -240,16 +463,18 @@ public static class FortiAutomation
     {
         if (!Focus(hwnd)) return false;
         // Yeni açılan pencere ilk tıklamada yalnızca odaklanabiliyor: boş bir yere bir kez tıkla
-        if (fresh) { Click(hwnd, 0.5, 0.45); Thread.Sleep(600); }
+        if (fresh) { Click(hwnd, 0.5, 0.45); Thread.Sleep(400); }
 
         // 1) VPN Name listesini aç, adı yaz, Enter ile seç
         Click(hwnd, X, YName);
-        Thread.Sleep(fresh ? 900 : 500);
+        Thread.Sleep(fresh ? 600 : 300);
         if (!Mine(hwnd)) return false;
         TypeText(tunnel);
-        Thread.Sleep(250);
+        Thread.Sleep(150);
         Key(VK_RETURN);
-        Thread.Sleep(fresh ? 1800 : 1000); // FortiClient seçilen bağlantının kullanıcı adını yüklesin
+        // FortiClient seçilen bağlantının formunu yüklesin. Kısa tutuldu: form şifreyi silerse
+        // aşağıdaki doğrulama bunu görüp yeniden yazıyor.
+        Thread.Sleep(fresh ? 1100 : 550);
 
         // 2) Alanlara Tab ile değil DOĞRUDAN tıklayarak geç: seçimden sonra odağın nerede kaldığı belirsiz,
         //    Tab bir alan kayınca şifre kullanıcı adı kutusuna yazılıyordu.
@@ -263,28 +488,36 @@ public static class FortiAutomation
             TypeText(user);
         }
         Click(hwnd, X, YPassword);
-        Thread.Sleep(350);
+        Thread.Sleep(200);
         if (string.IsNullOrEmpty(password)) return true; // şifre yok: imleç şifre alanında bırakılır
 
         // Yeni açılan FortiClient müşteri seçildikten sonra formu yeniden yüklüyor ve o arada yazılan şifre siliniyor.
-        // Şifrenin kutuda gerçekten göründüğünü (noktalar) ekrandan doğrula; görünmüyorsa bekleyip yeniden yaz.
+        // Şifrenin kutuda göründüğünü (noktalar) ekrandan doğrula: görünür görünmez devam et,
+        // kısa bir an sonra hâlâ duruyorsa (form silmediyse) gönder; silindiyse yeniden yaz.
         bool filled = false;
-        for (int attempt = 0; attempt < 4 && !filled; attempt++)
+        for (int attempt = 0; attempt < 6 && !filled; attempt++)
         {
-            if (attempt > 0) { Thread.Sleep(1500); Focus(hwnd); Click(hwnd, X, YPassword); Thread.Sleep(350); }
+            if (attempt > 0) { Thread.Sleep(500); Focus(hwnd); Click(hwnd, X, YPassword); Thread.Sleep(200); }
             if (!Mine(hwnd)) return false; // şifre ASLA başka bir pencereye yazılmasın
             Chord(VK_CONTROL, VK_A); Key(VK_BACK);
             TypeText(password);
-            Thread.Sleep(500);
-            filled = PasswordShown(hwnd);
+            filled = WaitFor(() => PasswordShown(hwnd), 800);
+            if (filled) { Thread.Sleep(250); filled = PasswordShown(hwnd); } // yerinde kaldı mı
         }
         if (!submit || !filled) return true; // şifre kutuya girmediyse Connect'e basma (boş şifreyle denemesin)
 
         // Connect düğmesinin yeri değişebiliyor (yanında Cancel çıkınca sağa kayıyor): şifre kutusunda Enter, Connect ile aynı işi görür
-        Thread.Sleep(400);
         if (!Mine(hwnd)) return false;
         Key(VK_RETURN);
         return true;
+    }
+
+    /// <summary>Koşul doğru olana dek 80 ms aralıklarla bekler (en çok <paramref name="ms"/>).</summary>
+    static bool WaitFor(Func<bool> cond, int ms)
+    {
+        var until = DateTime.UtcNow.AddMilliseconds(ms);
+        do { if (cond()) return true; Thread.Sleep(80); } while (DateTime.UtcNow < until);
+        return cond();
     }
 
     /// <summary>Klavye girdisi yalnızca FortiClient penceresi öndeyken gönderilir; değilse bir kez öne getirmeyi dener.</summary>
@@ -306,10 +539,37 @@ public static class FortiAutomation
         {
             Focus(hwnd);
             ready = IsBlue(hwnd, 0.535, 0.40) && IsBlue(hwnd, 0.5, 0.11) ? ready + 1 : 0;
-            if (ready >= 3) { Thread.Sleep(1500); return true; } // art arda hazır görünsün, sonra liste de yüklensin
-            Thread.Sleep(500);
+            if (ready >= 2) { Thread.Sleep(800); return true; } // art arda hazır görünsün, sonra liste de yüklensin
+            Thread.Sleep(300);
         }
         return false;
+    }
+
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+
+    /// <summary>
+    /// Ekran dışındaki pencerede arayüz yüklendi mi: pencere içeriği bellekte çizilir (PrintWindow),
+    /// başlık ve küre mavi görünüyorsa hazırdır.
+    /// </summary>
+    public static bool IsReadyOffscreen(IntPtr hwnd)
+    {
+        try
+        {
+            GetWindowRect(hwnd, out var r);
+            int w = r.R - r.L, hgt = r.B - r.T;
+            if (w < 200 || hgt < 200) return false;
+            using var bmp = new System.Drawing.Bitmap(w, hgt);
+            using (var g = System.Drawing.Graphics.FromImage(bmp))
+            {
+                IntPtr dc = g.GetHdc();
+                try { if (!PrintWindow(hwnd, dc, 2 /* PW_RENDERFULLCONTENT */)) return false; }
+                finally { g.ReleaseHdc(dc); }
+            }
+            static bool Blue(System.Drawing.Color c) => c.B > 140 && c.B > c.R + 60 && c.B > c.G + 20;
+            return Blue(bmp.GetPixel((int)(w * 0.535), (int)(hgt * 0.40)))
+                && Blue(bmp.GetPixel((int)(w * 0.5), (int)(hgt * 0.11)));
+        }
+        catch { return false; }
     }
 
     /// <summary>Şifre kutusunun sol yanında koyu noktalar (•) var mı: yazılan şifre kutuya girmiş mi.</summary>
@@ -392,8 +652,9 @@ public static class FortiAutomation
     {
         for (int i = 0; i < 10; i++)
         {
+            if (GetForegroundWindow() == h) return true; // zaten öndeyse beklemeden devam
             SetForegroundWindow(h);
-            Thread.Sleep(150);
+            Thread.Sleep(100);
             if (GetForegroundWindow() == h) return true;
         }
         return false;
@@ -425,7 +686,7 @@ public static class FortiAutomation
         {
             Send(new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { scan = c, flags = KEYEVENTF_UNICODE } } },
                  new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { scan = c, flags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } } });
-            Thread.Sleep(15);
+            Thread.Sleep(6);
         }
     }
 

@@ -27,6 +27,7 @@ public sealed class UpdateNotesWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
+        SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush"); // koyu modda beyaz yazı
 
         var root = new DockPanel { Margin = new Thickness(24, 20, 24, 20) };
 
