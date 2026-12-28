@@ -87,7 +87,7 @@ Windows 11 tarzı arayüz, **Açık / Koyu / Sistem** teması.
 - Windows 10 (19041 / 2004) veya Windows 11, 64-bit
 - Kullanmak istediğiniz VPN programlarının kurulu olması. Forti SSL VPN için FortiClient gerekmez; Windows VPN için ek program gerekmez.
 
-**Mac:** Ayrı bir macOS sürümü deneme aşamasında; henüz yayınlanmadı.
+**Mac:** Deneme sürümü [buradan indirilebilir](https://github.com/emekksn/vpn-merkezi/releases/tag/mac-v0.1.0) (macOS 12 ve üstü; Apple Silicon ve Intel). Henüz gerçek bir Mac'te denenmedi; Forti, macOS'ta tanımlı VPN'ler ve WireGuard desteklenir.
 
 ## Katkıda bulunanlar
 
