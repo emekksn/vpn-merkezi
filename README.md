@@ -96,10 +96,14 @@ Windows 11 tarzı arayüz, **Açık / Koyu / Sistem** teması.
 
 ## Katkıda bulunanlar
 
-VPN Merkezi, **[@emekksn](https://github.com/emekksn)** (Emek Kişin) tarafından geliştirilir. Şu sürümlerde katkıda bulunanlar:
+VPN Merkezi, **[@emekksn](https://github.com/emekksn)** (Emek Kişin) tarafından geliştirilir. Sürümlere göre katkılar:
 
-- **1.3.1:** [@coraspirin](https://github.com/coraspirin) (bilgi şeridi, görev çubuğunda bağlantı durumu)
+- **1.3.1:** [@coraspirin](https://github.com/coraspirin) (bilgi şeridi, görev çubuğunda bağlantı durumu), [@emekksn](https://github.com/emekksn) (kayıtlı şifre yoksa bağlanırken sorma)
 - **1.3.0:** [@coraspirin](https://github.com/coraspirin) (tam yedek, kopunca yeniden bağlanma, GlobalProtect ve IPsec desteği)
+- **1.2.0 ve 1.2.1:** [@emekksn](https://github.com/emekksn) (Forti'ye FortiClient olmadan bağlanma, token desteği, OpenVPN, not alanı)
+- **1.1.1 ve 1.1.2:** [@emekksn](https://github.com/emekksn) (güncelleme notları penceresi)
+- **1.1.0:** [@emekksn](https://github.com/emekksn) (sekmeler, favoriler, FortiClient'a tek tıkla bağlanma, WireGuard tünellerini bulma)
+- **1.0.0:** [@emekksn](https://github.com/emekksn) (ilk sürüm: tüm VPN'ler tek yerde, güvenli şifre saklama, otomatik güncelleme)
 
 ---
 
