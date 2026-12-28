@@ -91,15 +91,10 @@ Windows 11 tarzı arayüz, **Açık / Koyu / Sistem** teması.
 
 ## Katkıda bulunanlar
 
-**[@emekksn](https://github.com/emekksn)** (Emek Kişin) ve **[@coraspirin](https://github.com/coraspirin)**
+VPN Merkezi, **[@emekksn](https://github.com/emekksn)** (Emek Kişin) tarafından geliştirilir. Şu sürümlerde katkıda bulunanlar:
 
-@coraspirin, 1.3.0 sürümü:
-
-- **Yedekleme:** şifreli tam yedek ve geri yükleme, bağlantı listesini dışa / içe aktarma
-- **Bağlantı:** kopunca yeniden bağlanma, son kullanılanlar, İptal'in başlatılan bağlantıyı gerçekten geri alması
-- **VPN desteği:** GlobalProtect portallarını ve FortiClient IPsec bağlantılarını bulma, VPN'leri tekrar tarama
-- **Güvenlik:** sunucu sertifikası onayı, daha güçlü Windows Hello koruması, reddedilen şifrenin yeniden gönderilmemesi
-- **Sağlamlık:** bozulan kayıt dosyalarının korunması, uygulama kaldırılınca yardımcı servisin de silinmesi, otomatik testler
+- **1.3.1:** [@coraspirin](https://github.com/coraspirin) (bilgi şeridi, görev çubuğunda bağlantı durumu)
+- **1.3.0:** [@coraspirin](https://github.com/coraspirin) (tam yedek, kopunca yeniden bağlanma, GlobalProtect ve IPsec desteği)
 
 ---
 
