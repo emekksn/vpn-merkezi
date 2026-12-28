@@ -10,13 +10,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/emekksn/vpn-merkezi/releases/latest/download/VpnMerkezi-win-Setup.exe"><b>⬇ İndir (Windows 10/11)</b></a>
-  &nbsp;·&nbsp;
-  <b>⬇ Mac (deneme):</b>
-  <a href="https://github.com/emekksn/vpn-merkezi/releases/download/mac-v0.1.0/VpnMerkezi-mac-apple-silicon-0.1.0.zip"><b>Apple Silicon</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/emekksn/vpn-merkezi/releases/download/mac-v0.1.0/VpnMerkezi-mac-intel-0.1.0.zip"><b>Intel</b></a>
-  &nbsp;·&nbsp;
+  <a href="https://github.com/emekksn/vpn-merkezi/releases/latest/download/VpnMerkezi-win-Setup.exe"><img src="docs/indir-windows.svg" height="56" alt="Windows 10/11 için indir"></a>
+  <a href="https://github.com/emekksn/vpn-merkezi/releases/download/mac-v0.1.0/VpnMerkezi-mac-apple-silicon-0.1.0.zip"><img src="docs/indir-mac-apple-silicon.svg" height="56" alt="Mac (deneme): Apple Silicon için indir"></a>
+  <a href="https://github.com/emekksn/vpn-merkezi/releases/download/mac-v0.1.0/VpnMerkezi-mac-intel-0.1.0.zip"><img src="docs/indir-mac-intel.svg" height="56" alt="Mac (deneme): Intel için indir"></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/emekksn/vpn-merkezi/releases">Tüm sürümler</a>
 </p>
 
