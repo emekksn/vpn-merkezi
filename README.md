@@ -95,15 +95,18 @@ Windows 11 tarzı arayüz, **Açık / Koyu / Sistem** teması.
 
 ## Katkıda bulunanlar
 
-VPN Merkezi, **[@emekksn](https://github.com/emekksn)** (Emek Kişin) tarafından geliştirilir. Sürümlere göre katkılar:
+VPN Merkezi, **[@emekksn](https://github.com/emekksn)** (Emek Kişin) tarafından geliştirilir.
 
-- **1.3.2:** [@coraspirin](https://github.com/coraspirin) (GlobalProtect'e tek tıkla bağlanma ve kesme)
-- **1.3.1:** [@coraspirin](https://github.com/coraspirin) (bilgi şeridi, görev çubuğunda bağlantı durumu), [@emekksn](https://github.com/emekksn) (kayıtlı şifre yoksa bağlanırken sorma)
-- **1.3.0:** [@coraspirin](https://github.com/coraspirin) (tam yedek, kopunca yeniden bağlanma, GlobalProtect ve IPsec desteği)
-- **1.2.0 ve 1.2.1:** [@emekksn](https://github.com/emekksn) (Forti'ye FortiClient olmadan bağlanma, token desteği, OpenVPN, not alanı)
-- **1.1.1 ve 1.1.2:** [@emekksn](https://github.com/emekksn) (güncelleme notları penceresi)
-- **1.1.0:** [@emekksn](https://github.com/emekksn) (sekmeler, favoriler, FortiClient'a tek tıkla bağlanma, WireGuard tünellerini bulma)
-- **1.0.0:** [@emekksn](https://github.com/emekksn) (ilk sürüm: tüm VPN'ler tek yerde, güvenli şifre saklama, otomatik güncelleme)
+| Sürüm | Öne çıkanlar | Katkı |
+|:---:|---|---|
+| **1.3.2** | GlobalProtect'e tek tıkla bağlanma ve kesme | [@coraspirin](https://github.com/coraspirin) |
+| **1.3.1** | Bilgi şeridi, görev çubuğunda bağlantı durumu | [@coraspirin](https://github.com/coraspirin) |
+| **1.3.1** | Kayıtlı şifre yoksa bağlanırken sorma | [@emekksn](https://github.com/emekksn) |
+| **1.3.0** | Tam yedek, kopunca yeniden bağlanma, GlobalProtect ve IPsec | [@coraspirin](https://github.com/coraspirin) |
+| **1.2.0** | FortiClient olmadan Forti bağlantısı, token, OpenVPN, notlar | [@emekksn](https://github.com/emekksn) |
+| **1.1.1** | Güncelleme notları penceresi | [@emekksn](https://github.com/emekksn) |
+| **1.1.0** | Sekmeler, favoriler, FortiClient ve WireGuard geliştirmeleri | [@emekksn](https://github.com/emekksn) |
+| **1.0.0** | İlk sürüm: tek liste, güvenli şifre saklama, otomatik güncelleme | [@emekksn](https://github.com/emekksn) |
 
 ---
 
