@@ -32,6 +32,8 @@ Farklı müşteriler, farklı firmalar, farklı VPN programları… Her birinin 
 - **Son kullanılanlar** listenin ve tepsi menüsünün en üstünde.
 - İsteğe bağlı: kopunca ağ geri gelince bir kez yeniden bağlanır (Sophos, F5, Windows VPN ve FortiClient SSL).
 - Başka bir VPN'e geçerken hangi bağlantının kopacağını sorar, onaylarsanız açık olanı kapatır (Ayarlar'dan kapatılabilir).
+- **Ağ çakışması uyarısı:** aynı ağları kullanan iki VPN birlikte açılacaksa önce hangi ağların çalışmayabileceğini gösterir; ikisini de açık tutabilir ya da birini kesebilirsiniz. Bağlıyken satırda kaç ağın etkilendiği ve hangi VPN'i kesmeniz gerektiği yazar.
+- Forti (OpenConnect) bağlantısında yazdığınız alan adları, başka VPN açıkken de o VPN'in kendi DNS sunucusuna sorulur.
 - **Favoriler** sekmesi ve yalnızca bağlı olanları gösteren **Bağlı** süzgeci.
 - Her bağlantıya not ekleyebilirsiniz.
 
@@ -99,6 +101,7 @@ VPN Merkezi, **[@emekksn](https://github.com/emekksn)** (Emek Kişin) tarafında
 
 | Sürüm | Öne çıkanlar | Katkı |
 |:---:|---|---|
+| **1.4.0** | Ağ çakışması uyarısı, VPN'e özel DNS alan adları | [@coraspirin](https://github.com/coraspirin) |
 | **1.3.3** | GlobalProtect kesilirken ikinci basış düzeltmesi, güncel .NET | [@emekksn](https://github.com/emekksn) |
 | **1.3.2** | GlobalProtect'e tek tıkla bağlanma ve kesme | [@coraspirin](https://github.com/coraspirin) |
 | **1.3.1** | Bilgi şeridi, görev çubuğunda bağlantı durumu | [@coraspirin](https://github.com/coraspirin) |
