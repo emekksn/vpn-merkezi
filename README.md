@@ -99,6 +99,7 @@ VPN Merkezi, **[@emekksn](https://github.com/emekksn)** (Emek Kişin) tarafında
 
 | Sürüm | Öne çıkanlar | Katkı |
 |:---:|---|---|
+| **1.3.3** | GlobalProtect kesilirken ikinci basış düzeltmesi, güncel .NET | [@emekksn](https://github.com/emekksn) |
 | **1.3.2** | GlobalProtect'e tek tıkla bağlanma ve kesme | [@coraspirin](https://github.com/coraspirin) |
 | **1.3.1** | Bilgi şeridi, görev çubuğunda bağlantı durumu | [@coraspirin](https://github.com/coraspirin) |
 | **1.3.1** | Kayıtlı şifre yoksa bağlanırken sorma | [@emekksn](https://github.com/emekksn) |
